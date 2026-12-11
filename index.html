@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>¿Quién quiere ser peregrino? (prototipo)</title>
+<style>
+:root{--azul:#004A99;--oro:#D4A537;--bg:#F3F6FB;--tx:#14233A;--card:#fff;--mut:#5b6b80;--bad:#B3261E}
+@media (prefers-color-scheme:dark){:root{--bg:#0B1B2E;--tx:#EAF1FA;--card:#13294A;--mut:#9fb3cc}}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx);font-size:17px}
+header{background:linear-gradient(90deg,var(--azul),#0a3d7a);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px}
+.logo{background:#fff;color:var(--azul);font-weight:800;border-radius:8px;padding:6px 10px;letter-spacing:1px}
+h1{font-size:1.25rem;margin:0}
+main{max-width:720px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:14px;padding:18px;margin-bottom:14px;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+button{background:var(--azul);color:#fff;border:0;border-radius:10px;padding:12px 16px;font-size:1rem;cursor:pointer;margin:4px 4px 4px 0}
+button:disabled{opacity:.45;cursor:default}
+button.sec{background:transparent;color:var(--azul);border:2px solid var(--azul)}
+button.peligro{background:var(--bad)}
+button.mini{padding:4px 8px;font-size:.85rem}
+button.sel{background:var(--oro);color:#111}
+input,select,textarea{width:100%;padding:12px;border-radius:10px;border:1px solid #9aa9bd;font-size:1rem;margin:6px 0 12px;background:var(--card);color:var(--tx)}
+textarea.json{min-height:260px;font-family:ui-monospace,Menlo,monospace;font-size:.85rem}
+label{display:block}
+.opc{display:grid;gap:10px}
+.opc button{width:100%;text-align:left;background:var(--card);color:var(--tx);border:2px solid var(--azul);margin:0}
+.opc button.sel{background:var(--oro);border-color:var(--oro);color:#111}
+.fila{display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+.fila-sb{display:flex;justify-content:space-between;align-items:center;color:var(--mut);font-size:.95rem;gap:8px;flex-wrap:wrap}
+.barra{height:8px;background:#c8d3e3;border-radius:6px;overflow:hidden;margin:10px 0}
+.barra i{display:block;height:100%;background:var(--oro)}
+.enun{font-size:1.2rem;line-height:1.4;margin:10px 0 16px}
+.pts{color:var(--mut);margin:6px 0}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th,td{padding:8px;border-bottom:1px solid #c8d3e3;text-align:left;vertical-align:top}
+.tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.tabs button{background:transparent;color:var(--azul);border:2px solid var(--azul);margin:0}
+.tabs button.activo{background:var(--azul);color:#fff}
+.aviso{background:#fff4d6;color:#4a3a00;border-radius:10px;padding:10px 12px;font-size:.9rem;margin-bottom:14px}
+.nota,.mut{color:var(--mut);font-size:.9rem}
+.centro{text-align:center}
+.grande{font-size:2.4rem;font-weight:800;color:var(--azul);margin:8px 0}
+.podio{display:flex;gap:10px;justify-content:center;align-items:flex-end;margin:12px 0;flex-wrap:wrap}
+.podio div{background:var(--oro);color:#111;border-radius:10px;padding:10px;min-width:120px;text-align:center}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
+#modal[hidden]{display:none}
+#modal .caja{background:var(--card);border-radius:14px;padding:20px;max-width:420px}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#14233A;color:#fff;padding:10px 16px;border-radius:10px;display:none;z-index:10;max-width:90%}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><span class="logo">ICT</span><div><h1>¿Quién quiere ser peregrino?</h1><small>Club Shalom · Prototipo</small></div></header>
+<main>
+<div class="aviso">Prototipo de demostración: los datos se guardan solo en este navegador. Para que varios participantes jueguen desde sus celulares se necesita un backend (Google Apps Script o Firebase).</div>
+<div id="nav"></div>
+<div id="app"></div>
+</main>
+<div id="modal" hidden><div class="caja"><p id="modal-msg"></p><div class="fila"><button class="sec" onclick="cerrarModal()">Cancelar</button><button id="modal-ok" onclick="okModal()">OK</button></div></div></div>
+<div id="toast"></div>
+<script>
+const KEY='peregrino_v1';
+const DEF_START=Date.parse('2026-12-12T10:00:00-05:00'); // Sábado 10:00 a. m. (Colombia)
+const WEEK=7*24*3600*1000;
+const PUNTOS=d=>d*10;
+const ADMIN_PIN='shalom2026'; // Solo para pruebas: cámbialo antes de usarlo
+const MINISTERIOS_DEFAULT=['Años dorados','Damas','PEC','Mayo - Juventudes','Parejas','Mic','Rayces'];
+const SAMPLE=[
+{nivel:1,dificultad:1,tipo:'biblica',enunciado:'Según Génesis 12:1, ¿a dónde llamó Dios a Abraham a ir?',opciones:['A la tierra que Dios le mostraría','A Egipto','A Babilonia','A Jerusalén'],correcta:0,referencia:'Génesis 12:1',fuente_url:null,estado:'borrador'},
+{nivel:1,dificultad:2,tipo:'biblica',enunciado:'Según la promesa de Génesis 15:18, ¿qué río marca el límite norte de la tierra dada a la descendencia de Abraham?',opciones:['El Jordán','El Éufrates','El Nilo','El Tigris'],correcta:1,referencia:'Génesis 15:18',fuente_url:null,estado:'borrador'},
+{nivel:1,dificultad:3,tipo:'biblica',enunciado:'¿Qué nombre dio Jacob al lugar donde tuvo el sueño de la escalera, que significa "casa de Dios"?',opciones:['Peniel','Bet-el','Mahanaim','Siquem'],correcta:1,referencia:'Génesis 28:19',fuente_url:null,estado:'borrador'},
+{nivel:1,dificultad:4,tipo:'biblica',enunciado:'Al conquistar Jerusalén, ¿qué fortaleza tomó David, la cual la Biblia llama también "la ciudad de David"?',opciones:['La fortaleza de Sion','La fortaleza de Meguido','La fortaleza de Samaria','La fortaleza de Hebrón'],correcta:0,referencia:'2 Samuel 5:7',fuente_url:null,estado:'borrador'},
+{nivel:1,dificultad:5,tipo:'biblica',enunciado:'¿En qué año de su reinado comenzó Salomón a edificar la casa de Jehová?',opciones:['El primero','El segundo','El cuarto','El séptimo'],correcta:2,referencia:'1 Reyes 6:1',fuente_url:null,estado:'borrador'},
+{nivel:1,dificultad:6,tipo:'biblica',enunciado:'Según Isaías 2:3, ¿de qué ciudad saldrá la palabra de Jehová?',opciones:['Belén','Jerusalén','Hebrón','Samaria'],correcta:1,referencia:'Isaías 2:3',fuente_url:null,estado:'borrador'},
+{nivel:1,dificultad:7,tipo:'biblica',enunciado:'Según Hechos 1:8, ¿en qué orden serían testigos los discípulos?',opciones:['Samaria, Judea, Jerusalén y los confines de la tierra','Jerusalén, Judea, Samaria y hasta lo último de la tierra','Judea, Galilea, Jerusalén y Roma','Jerusalén, Galilea, Samaria y Antioquía'],correcta:1,referencia:'Hechos 1:8',fuente_url:null,estado:'borrador'}
+];
+
+let db=null;
+let S={tab:'jugar',admin:false,adminTab:'config',user:null,game:null,ultimo:null,timer:null,filtro:'Todos',corteVer:null};
+let _ok=null;
+
+const $=s=>document.querySelector(s);
+const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function fmt(ms){const s=Math.floor((ms||0)/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
+function fmtLargo(ms){const s=Math.floor((ms||0)/1000);const hh=Math.floor(s/3600);return (hh?hh+':':'')+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
+function fmtFecha(t){return new Date(t).toLocaleString('es-CO',{timeZone:'America/Bogota',dateStyle:'full',timeStyle:'short'});}
+function localInput(t){return new Date(t-5*3600000).toISOString().slice(0,16);}
+function norm(t){return String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();}
+let _tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(_tt);_tt=setTimeout(()=>t.style.display='none',2800);}
+function confirmar(msg,okTxt,cb){_ok=cb;$('#modal-msg').textContent=msg;$('#modal-ok').textContent=okTxt;$('#modal').hidden=false;}
+function cerrarModal(){$('#modal').hidden=true;_ok=null;}
+function okModal(){const f=_ok;cerrarModal();if(f)f();}
+function csvFilas(filas){
+  const cab=['Puesto','Nombre','Teléfono','Ministerio','Puntos','Tiempo','Enviados','Abandonados'];
+  const lin=[cab,...filas.map((f,i)=>[i+1,f.nombre,f.telefono,f.ministerio,f.puntos,fmtLargo(f.ms),f.enviados,f.abandonados])];
+  return lin.map(l=>l.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+}
+function copiarCSV(){const t=$('#csv');t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('CSV copiado'),()=>toast('Copia el texto manualmente'));}catch(e){toast('Copia el texto manualmente');}}
+
+/* ---------- Datos ---------- */
+function load(){
+  try{db=JSON.parse(localStorage.getItem(KEY));}catch(e){db=null;}
+  if(!db){db={config:{start:DEF_START,offset:0},ministerios:[...MINISTERIOS_DEFAULT],players:{},attempts:{},cortes:{},questions:SAMPLE};save();}
+  // Migración: si el navegador guardó la lista anterior de ministerios, usa la nueva lista
+  const anterior=['Mujeres','Hombres','Jóvenes','Niños','Familia del Club Shalom'];
+  if(JSON.stringify(db.ministerios)===JSON.stringify(anterior)){db.ministerios=[...MINISTERIOS_DEFAULT];save();}
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db));}catch(e){toast('No se pudo guardar en este navegador');}}
+const now=()=>Date.now()+(db.config.offset||0);
+const levelStart=k=>db.config.start+(k-1)*WEEK;
+function levelAt(t){if(t<db.config.start)return 0;return Math.min(Math.floor((t-db.config.start)/WEEK)+1,8);}
+
+function validar(qs){
+  const err=[],vistos={};
+  if(!Array.isArray(qs))return['El banco debe ser una lista (array) de preguntas.'];
+  for(let k=1;k<=7;k++){
+    const lv=qs.filter(q=>q&&q.nivel===k);
+    if(!lv.length)continue;
+    if(lv.length!==7)err.push(`Nivel ${k}: debe tener 7 preguntas (tiene ${lv.length}).`);
+    const ext=lv.filter(q=>q.tipo==='externa').length;
+    if(ext>2)err.push(`Nivel ${k}: máximo 2 preguntas externas (tiene ${ext}).`);
+    const difs=lv.map(q=>q.dificultad).sort((a,b)=>a-b).join(',');
+    if(difs!=='1,2,3,4,5,6,7')err.push(`Nivel ${k}: las dificultades deben ser 1 a 7 sin repetir.`);
+    lv.forEach((q,i)=>{
+      const p=`Nivel ${k}, pregunta ${i+1}:`;
+      if(!q.enunciado)err.push(p+' falta el enunciado.');
+      if(!Array.isArray(q.opciones)||q.opciones.length!==4)err.push(p+' debe tener exactamente 4 opciones.');
+      if(!(Number.isInteger(q.correcta)&&q.correcta>=0&&q.correcta<=3))err.push(p+' la respuesta correcta debe ser 0, 1, 2 o 3.');
+      if(q.tipo==='biblica'){if(!q.referencia)err.push(p+' falta la referencia bíblica (libro, capítulo y versículo).');}
+      else if(q.tipo==='externa'){if(!(typeof q.fuente_url==='string'&&q.fuente_url.startsWith('https://')))err.push(p+' la pregunta externa necesita un enlace https de fuente.');}
+      else err.push(p+' el tipo debe ser "biblica" o "externa".');
+      const n=norm(q.enunciado||'');
+      if(n){if(vistos[n])err.push(`Pregunta repetida: "${q.enunciado}" (niveles ${vistos[n]} y ${k}).`);else vistos[n]=k;}
+    });
+  }
+  return err;
+}
+function levelReady(k){
+  const lv=db.questions.filter(q=>q&&q.nivel===k);
+  if(lv.length!==7)return false;
+  return validar(db.questions).every(e=>!e.startsWith(`Nivel ${k},`)&&!e.startsWith(`Nivel ${k}:`)&&!e.startsWith('Pregunta repetida'));
+}
+function tabla(corte=Infinity){
+  const f={};
+  Object.keys(db.players).forEach(tel=>{const p=db.players[tel];f[tel]={telefono:tel,nombre:p.nombre,ministerio:p.ministerio,puntos:0,ms:0,enviados:0,abandonados:0};});
+  Object.values(db.attempts).forEach(a=>{
+    if(a.fin>corte||!f[a.telefono])return;
+    const x=f[a.telefono];
+    if(a.estado==='enviado'){x.puntos+=a.puntos;x.ms+=a.ms;x.enviados++;}else x.abandonados++;
+  });
+  return Object.values(f).sort((a,b)=>b.puntos-a.puntos||a.ms-b.ms||a.nombre.localeCompare(b.nombre));
+}
+function historial(tel){return Object.values(db.attempts).filter(a=>a.telefono===tel).sort((a,b)=>a.nivel-b.nivel);}
+function ensureCortes(){
+  const t=now();let cambio=false;
+  for(let k=1;k<=7;k++){
+    if(t>=levelStart(k+1)&&!db.cortes[k]){db.cortes[k]={nivel:k,fecha:levelStart(k+1),filas:tabla(levelStart(k+1))};cambio=true;}
+  }
+  if(cambio)save();
+}
+function registrarAbandono(tel,k){
+  const key=tel+'|'+k;
+  if(!db.attempts[key])db.attempts[key]={telefono:tel,nivel:k,estado:'abandonado',puntos:0,ms:0,fin:now()};
+  localStorage.removeItem('enCurso');save();
+}
+
+/* ---------- Inicio ---------- */
+function init(){
+  load();
+  const ec=localStorage.getItem('enCurso');
+  if(ec){try{const {phone,k}=JSON.parse(ec);registrarAbandono(phone,k);}catch(e){localStorage.removeItem('enCurso');}}
+  S.user=localStorage.getItem('sesion')||null;
+  if(S.user&&!db.players[S.user])S.user=null;
+  window.addEventListener('pagehide',()=>{if(S.game)registrarAbandono(S.game.phone,S.game.k);});
+  setInterval(()=>{ensureCortes();if(!S.game&&S.tab==='jugar')render();},30000);
+  render();
+}
+
+/* ---------- Render principal ---------- */
+function render(){
+  ensureCortes();
+  let nav='';
+  if(!S.game&&!S.ultimo)nav=`<div class="tabs"><button class="${S.tab==='jugar'?'activo':''}" onclick="irTab('jugar')">Jugar</button><button class="${S.tab==='admin'?'activo':''}" onclick="irTab('admin')">Administrador</button></div>`;
+  $('#nav').innerHTML=nav;
+  let v;
+  if(S.ultimo)v=vistaResultado();
+  else if(S.game)v=S.game.revision?vistaRevision():vistaJuego();
+  else if(S.tab==='jugar')v=S.user?vistaInicio():vistaAcceso();
+  else v=S.admin?vistaAdmin():vistaAdminLogin();
+  $('#app').innerHTML=v;
+}
+function irTab(t){S.tab=t;render();}
+
+/* ---------- Acceso ---------- */
+function vistaAcceso(){
+  const ops=[...db.ministerios,'Otro'].map(m=>`<option>${h(m)}</option>`).join('');
+  return `<div class="card">
+  <div class="tabs"><button id="t-reg" class="activo" onclick="tabAcc('reg')">Registrarme</button><button id="t-log" onclick="tabAcc('log')">Ingresar</button></div>
+  <form id="f-reg" onsubmit="registrar(event)">
+    <label>Nombre completo<input name="nombre" required minlength="3" autocomplete="name"></label>
+    <label>Teléfono celular<input name="tel" required inputmode="tel" autocomplete="tel"></label>
+    <label>Ministerio<select name="min">${ops}</select></label>
+    <label>Si elegiste "Otro", escribe el ministerio<input name="otro"></label>
+    <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="consent" style="width:auto;margin-top:4px"> <span>Autorizo el tratamiento de mis datos personales para este juego, conforme a la Ley 1581 de 2012 de Colombia.</span></label>
+    <button type="submit">Registrarme y comenzar</button>
+  </form>
+  <form id="f-log" hidden onsubmit="ingresar(event)">
+    <label>Teléfono celular<input name="tel" required inputmode="tel"></label>
+    <label>Nombre completo<input name="nombre" required></label>
+    <button type="submit">Ingresar</button>
+  </form></div>`;
+}
+function tabAcc(t){
+  $('#f-reg').hidden=t!=='reg';$('#f-log').hidden=t!=='log';
+  $('#t-reg').className=t==='reg'?'activo':'';$('#t-log').className=t==='log'?'activo':'';
+}
+function login(tel){S.user=tel;localStorage.setItem('sesion',tel);render();}
+function registrar(e){
+  e.preventDefault();const f=e.target;
+  const nombre=f.nombre.value.trim();const tel=f.tel.value.replace(/\D/g,'');
+  let min=f.min.value;if(min==='Otro')min=f.otro.value.trim()||'Otro';
+  if(nombre.length<3)return toast('Escribe tu nombre completo');
+  if(tel.length<7||tel.length>15)return toast('Teléfono no válido');
+  if(!f.consent.checked)return toast('Debes autorizar el tratamiento de datos');
+  if(db.players[tel])return toast('Este teléfono ya está registrado: usa la pestaña Ingresar');
+  db.players[tel]={nombre,ministerio:min,creado:now()};save();login(tel);
+}
+function ingresar(e){
+  e.preventDefault();const f=e.target;const tel=f.tel.value.replace(/\D/g,'');const p=db.players[tel];
+  if(!p||norm(p.nombre)!==norm(f.nombre.value))return toast('El teléfono o el nombre no coinciden');
+  login(tel);
+}
+function salirSesion(){S.user=null;localStorage.removeItem('sesion');render();}
+
+/* ---------- Inicio del participante ---------- */
+function vistaInicio(){
+  const p=db.players[S.user];const act=levelAt(now());
+  let cards='';
+  for(let k=1;k<=7;k++){
+    const a=db.attempts[S.user+'|'+k];let est,acc='';
+    if(a)est=a.estado==='enviado'?`Enviado · ${a.puntos} pts · ${fmt(a.ms)}`:'Abandonado · 0 pts';
+    else if(act>k)est='Cerrado · no participaste';
+    else if(act===k){if(levelReady(k)){est='Abierto ahora';acc=`<button onclick="iniciar(${k})">Jugar nivel ${k}</button>`;}else est='Próximamente · preguntas en preparación';}
+    else est='Abre: '+fmtFecha(levelStart(k));
+    cards+=`<div class="card"><b>Nivel ${k}</b> · ${h(est)}<br>${acc}</div>`;
+  }
+  const hist=historial(S.user);const env=hist.filter(a=>a.estado==='enviado');
+  const tp=env.reduce((s,a)=>s+a.puntos,0),tm=env.reduce((s,a)=>s+a.ms,0);
+  const filas=hist.map(a=>`<tr><td>${a.nivel}</td><td>${a.estado==='enviado'?'Enviado':'Abandonado'}</td><td>${a.puntos}</td><td>${fmt(a.ms)}</td></tr>`).join('')||'<tr><td colspan="4" class="mut">Aún no tienes niveles jugados.</td></tr>';
+  return `<div class="card"><div class="fila-sb"><span>Hola, <b>${h(p.nombre)}</b></span><button class="sec mini" onclick="salirSesion()">Cerrar sesión</button></div><p class="nota">Ministerio: ${h(p.ministerio)}</p></div>
+  ${cards}
+  <div class="card"><h3>Mi histórico</h3><table><tr><th>Nivel</th><th>Estado</th><th>Puntos</th><th>Tiempo</th></tr>${filas}<tr><th colspan="2">Totales</th><th>${tp}</th><th>${fmtLargo(tm)}</th></tr></table></div>`;
+}
+
+/* ---------- Juego ---------- */
+function iniciar(k){
+  const tel=S.user;if(!tel)return;
+  if(db.attempts[tel+'|'+k])return toast('Ya participaste en este nivel');
+  if(levelAt(now())!==k||!levelReady(k))return toast('Este nivel no está disponible');
+  const qs=db.questions.filter(q=>q&&q.nivel===k).sort((a,b)=>a.dificultad-b.dificultad);
+  S.game={phone:tel,k,qs,resp:Array(7).fill(null),idx:0,t0:Date.now(),revision:false};
+  localStorage.setItem('enCurso',JSON.stringify({phone:tel,k}));
+  render();
+  clearInterval(S.timer);
+  S.timer=setInterval(()=>{const c=$('#cron');if(c&&S.game)c.textContent=fmt(Date.now()-S.game.t0);},1000);
+}
+function fin(){clearInterval(S.timer);S.timer=null;S.game=null;}
+function vistaJuego(){
+  const g=S.game;const q=g.qs[g.idx];
+  return `<div class="card">
+  <div class="fila-sb"><span>Nivel ${g.k} · Pregunta ${g.idx+1} de 7</span><span>Tiempo activo <b id="cron">${fmt(Date.now()-g.t0)}</b></span></div>
+  <div class="barra"><i style="width:${(g.idx+1)/7*100}%"></i></div>
+  <p class="pts">Vale ${PUNTOS(q.dificultad)} pts · dificultad ${q.dificultad} de 7</p>
+  <h2 class="enun">${h(q.enunciado)}</h2>
+  <div class="opc">${q.opciones.map((o,i)=>`<button class="${g.resp[g.idx]===i?'sel':''}" onclick="elegir(${i})">${String.fromCharCode(65+i)}. ${h(o)}</button>`).join('')}</div>
+  <div class="fila" style="margin-top:14px"><button class="sec" onclick="mover(-1)" ${g.idx===0?'disabled':''}>Anterior</button><button onclick="mover(1)" ${g.idx===6?'disabled':''}>Siguiente</button></div>
+  <div class="fila"><button class="sec" onclick="revision()">Revisar respuestas</button><button class="peligro" onclick="pedirSalir()">Salir del juego</button></div>
+  </div>`;
+}
+function elegir(i){S.game.resp[S.game.idx]=i;render();}
+function mover(d){S.game.idx=Math.max(0,Math.min(6,S.game.idx+d));render();}
+function revision(){S.game.revision=true;render();}
+function volverJuego(){S.game.revision=false;render();}
+function irA(i){S.game.idx=i;S.game.revision=false;render();}
+function vistaRevision(){
+  const g=S.game;const sin=g.resp.filter(r=>r===null).length;
+  const filas=g.qs.map((q,i)=>`<li style="margin-bottom:10px"><b>${i+1}.</b> ${h(q.enunciado)}<br><span class="mut">Tu respuesta: ${g.resp[i]===null?'sin responder':h(q.opciones[g.resp[i]])}</span> <button class="sec mini" onclick="irA(${i})">Cambiar</button></li>`).join('');
+  return `<div class="card"><h2>Revisión del nivel ${g.k}</h2><p class="mut">Tiempo activo: <b id="cron">${fmt(Date.now()-g.t0)}</b></p><ol style="padding-left:20px">${filas}</ol><p>${sin?`Tienes ${sin} pregunta(s) sin responder.`:'Todas las preguntas tienen respuesta.'}</p><div class="fila"><button class="sec" onclick="volverJuego()">Volver al juego</button><button onclick="pedirEnviar()">Enviar respuestas</button></div></div>`;
+}
+function pedirEnviar(){
+  const g=S.game;const sin=g.resp.filter(r=>r===null).length;
+  confirmar(`¿Enviar tus respuestas del nivel ${g.k}? ${sin?sin+' pregunta(s) sin responder. ':''}Después no podrás cambiarlas.`,'Sí, enviar',enviar);
+}
+function enviar(){
+  const g=S.game;let pts=0;
+  g.qs.forEach((q,i)=>{if(g.resp[i]===q.correcta)pts+=PUNTOS(q.dificultad);});
+  const ms=Date.now()-g.t0;
+  db.attempts[g.phone+'|'+g.k]={telefono:g.phone,nivel:g.k,estado:'enviado',puntos:pts,ms,fin:now()};
+  localStorage.removeItem('enCurso');save();
+  S.ultimo={k:g.k,pts,ms};fin();render();
+}
+function vistaResultado(){
+  const r=S.ultimo;
+  return `<div class="card centro"><h2>¡Tu respuesta fue enviada con éxito!</h2><p>Nivel ${r.k} · puntaje total del nivel</p><div class="grande">${r.pts} pts</div><p>Tiempo activo: ${fmt(r.ms)}</p><p class="nota">Las respuestas correctas se publicarán al cierre del nivel 7.</p><button onclick="S.ultimo=null;render()">Volver al inicio</button></div>`;
+}
+function pedirSalir(){confirmar('¿Estás seguro de que quieres salir? Perderás la oportunidad de participar en este nivel.','Sí, salir',abandonarJuego);}
+function abandonarJuego(){const g=S.game;registrarAbandono(g.phone,g.k);fin();toast('Nivel abandonado: 0 puntos');render();}
+
+/* ---------- Administrador ---------- */
+function vistaAdminLogin(){
+  return `<div class="card"><h3>Modo administrador</h3><input id="pin" type="password" placeholder="PIN"><button onclick="pinAdmin()">Entrar</button><p class="nota">Acceso de prueba. En producción la autenticación va en el backend.</p></div>`;
+}
+function pinAdmin(){if($('#pin').value===ADMIN_PIN){S.admin=true;render();}else toast('PIN incorrecto');}
+function salirAdmin(){S.admin=false;render();}
+function setAdminTab(t){S.adminTab=t;render();}
+function vistaAdmin(){
+  const tabs=[['config','Configuración'],['banco','Banco de preguntas'],['part','Participación'],['vivo','Tablero en vivo'],['cortes','Cortes semanales'],['final','Tablero final']];
+  const nav=tabs.map(([k,t])=>`<button class="${S.adminTab===k?'activo':''}" onclick="setAdminTab('${k}')">${t}</button>`).join('');
+  const cuerpo={config:vistaConfig,banco:vistaBanco,part:vistaPart,vivo:vistaVivo,cortes:vistaCortes,final:vistaFinal}[S.adminTab]();
+  return `<div class="card"><div class="tabs">${nav}</div></div>${cuerpo}<button class="sec" onclick="salirAdmin()">Salir del modo administrador</button>`;
+}
+function vistaConfig(){
+  return `<div class="card"><h3>Fecha de inicio del Nivel 1</h3>
+  <input type="datetime-local" id="c-start" value="${localInput(db.config.start)}">
+  <p class="nota">Hora de Colombia (UTC-5). Los niveles 2 a 7 se activan cada 7 días, sábados a las 10:00 a. m.</p>
+  <button onclick="guardarStart()">Guardar fecha</button>
+  <h3>Hora simulada (solo pruebas)</h3>
+  <p class="nota">Hora del sistema: ${h(fmtFecha(Date.now()))}<br>Hora que usa el juego: ${h(fmtFecha(now()))}</p>
+  <input type="datetime-local" id="c-sim">
+  <div class="fila"><button onclick="aplicarSim()">Aplicar hora simulada</button><button class="sec" onclick="horaReal()">Volver a hora real</button></div>
+  <h3>Ministerios (uno por línea)</h3>
+  <textarea id="c-min" rows="6">${h(db.ministerios.join('\n'))}</textarea>
+  <button onclick="guardarMin()">Guardar ministerios</button>
+  <h3>Datos de prueba</h3>
+  <button class="peligro" onclick="pedirBorrar()">Borrar participantes, intentos y cortes</button></div>`;
+}
+function guardarStart(){const v=$('#c-start').value;if(!v)return toast('Escribe una fecha');db.config.start=Date.parse(v+':00-05:00');save();toast('Fecha guardada');render();}
+function aplicarSim(){const v=$('#c-sim').value;if(!v)return toast('Escribe una fecha simulada');db.config.offset=Date.parse(v+':00-05:00')-Date.now();save();render();}
+function horaReal(){db.config.offset=0;save();render();}
+function guardarMin(){db.ministerios=$('#c-min').value.split('\n').map(s=>s.trim()).filter(Boolean);save();toast('Ministerios guardados');render();}
+function pedirBorrar(){confirmar('Se borrarán todos los participantes, intentos y cortes. Esta acción no se puede deshacer.','Sí, borrar',()=>{db.players={};db.attempts={};db.cortes={};S.user=null;localStorage.removeItem('sesion');save();render();});}
+function vistaBanco(){
+  const filas=[1,2,3,4,5,6,7].map(k=>{
+    const n=db.questions.filter(q=>q&&q.nivel===k).length;
+    const ex=db.questions.filter(q=>q&&q.nivel===k&&q.tipo==='externa').length;
+    const est=levelReady(k)?'Listo para activar':(n===0?'Sin preguntas':'Incompleto o con errores');
+    return `<tr><td>${k}</td><td>${n}</td><td>${ex}</td><td>${est}</td></tr>`;
+  }).join('');
+  return `<div class="card"><h3>Estado por nivel</h3><table><tr><th>Nivel</th><th>Preguntas</th><th>Externas</th><th>Estado</th></tr>${filas}</table></div>
+  <div class="card"><h3>Banco de preguntas (JSON)</h3>
+  <p class="nota">Cada pregunta: nivel (1 a 7), dificultad (1 a 7), tipo ("biblica" o "externa"), enunciado, opciones (4), correcta (0 a 3), referencia (si es bíblica) y fuente_url (https, si es externa).</p>
+  <textarea id="b-json" class="json">${h(JSON.stringify(db.questions,null,2))}</textarea>
+  <div class="fila"><button class="sec" onclick="validarBanco()">Validar</button><button onclick="guardarBanco()">Guardar banco</button></div>
+  <div id="b-msg"></div></div>`;
+}
+function leerBanco(){try{return JSON.parse($('#b-json').value);}catch(e){return {error:e.message};}}
+function mostrarErrores(errs){
+  $('#b-msg').innerHTML=errs.length?'<p><b>Errores:</b></p><ul>'+errs.map(e=>'<li>'+h(e)+'</li>').join('')+'</ul>':'<p><b>Banco válido.</b></p>';
+}
+function validarBanco(){const arr=leerBanco();if(arr.error)return $('#b-msg').innerHTML='<p>JSON no válido: '+h(arr.error)+'</p>';mostrarErrores(validar(arr));}
+function guardarBanco(){
+  const arr=leerBanco();if(arr.error)return toast('JSON no válido');
+  const errs=validar(arr);db.questions=arr;save();
+  toast(errs.length?'Banco guardado con errores: esos niveles no se activan':'Banco guardado');
+  render();
+  mostrarErrores(errs);
+}
+function vistaPart(){
+  const t=now();const act=levelAt(t);const total=Object.keys(db.players).length;
+  const filas=[1,2,3,4,5,6,7].map(k=>{
+    const jug=Object.values(db.attempts).filter(a=>a.nivel===k);
+    const env=jug.filter(a=>a.estado==='enviado').length;
+    const estado=act<k?'Próximo':(act===k?'Abierto':'Cerrado');
+    const noPart=act>=k?total-jug.length:'—';
+    return `<tr><td>${k}</td><td>${estado}</td><td>${jug.length}</td><td>${env}</td><td>${jug.length-env}</td><td>${noPart}</td></tr>`;
+  }).join('');
+  return `<div class="card"><h3>Participación por nivel</h3><p class="nota">Participantes registrados: ${total}</p><table><tr><th>Nivel</th><th>Estado</th><th>Jugaron</th><th>Enviaron</th><th>Abandonaron</th><th>No participaron</th></tr>${filas}</table></div>`;
+}
+function vistaVivo(){
+  const mins=[...new Set(Object.values(db.players).map(p=>p.ministerio))].sort();
+  const opts=['Todos',...mins].map(m=>`<option ${S.filtro===m?'selected':''}>${h(m)}</option>`).join('');
+  let rows=tabla();if(S.filtro!=='Todos')rows=rows.filter(f=>f.ministerio===S.filtro);
+  const body=rows.map((f,i)=>`<tr><td>${i+1}</td><td>${h(f.nombre)}<br><span class="mut">${h(f.telefono)}</span></td><td>${h(f.ministerio)}</td><td>${f.puntos}</td><td>${fmtLargo(f.ms)}</td><td>${f.enviados}</td><td>${f.abandonados}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">Sin participantes.</td></tr>';
+  return `<div class="card"><h3>Tablero en vivo (acumulado)</h3>
+  <label>Filtrar por ministerio<select onchange="S.filtro=this.value;render()">${opts}</select></label>
+  <table><tr><th>#</th><th>Nombre</th><th>Ministerio</th><th>Puntos</th><th>Tiempo</th><th>Enviados</th><th>Abandonados</th></tr>${body}</table>
+  <p class="nota">El teléfono solo se muestra en el panel del administrador.</p>
+  <label>CSV<textarea id="csv" readonly rows="5">${h(csvFilas(rows))}</textarea></label>
+  <button class="sec" onclick="copiarCSV()">Copiar CSV</button></div>`;
+}
+function verCorte(x){S.corteVer=x;render();}
+function vistaCortes(){
+  const ks=Object.keys(db.cortes).map(Number).sort((a,b)=>a-b);
+  if(!ks.length)return `<div class="card"><p>Aún no hay cortes. El primero se genera automáticamente el ${h(fmtFecha(levelStart(2)))}, cuando se active el nivel 2.</p></div>`;
+  const k=S.corteVer&&db.cortes[S.corteVer]?S.corteVer:ks[ks.length-1];
+  const c=db.cortes[k];
+  const botones=ks.map(x=>`<button class="${x===k?'':'sec'} mini" onclick="verCorte(${x})">Corte ${x}</button>`).join('');
+  const body=c.filas.map((f,i)=>`<tr><td>${i+1}</td><td>${h(f.nombre)}</td><td>${h(f.ministerio)}</td><td>${f.puntos}</td><td>${fmtLargo(f.ms)}</td><td>${f.enviados}</td><td>${f.abandonados}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">Sin participantes en este corte.</td></tr>';
+  return `<div class="card"><h3>Cortes semanales</h3><div>${botones}</div>
+  <h4>Corte del nivel ${k} · fecha y hora exactas: ${h(fmtFecha(c.fecha))}</h4>
+  <table><tr><th>#</th><th>Nombre</th><th>Ministerio</th><th>Puntos</th><th>Tiempo</th><th>Enviados</th><th>Abandonados</th></tr>${body}</table>
+  <p class="nota">Cada corte es una instantánea inmutable. Se conserva aunque después se corrijan datos.</p>
+  <label>CSV<textarea id="csv" readonly rows="5">${h(csvFilas(c.filas))}</textarea></label>
+  <button class="sec" onclick="copiarCSV()">Copiar CSV</button></div>`;
+}
+function vistaFinal(){
+  const cerrado=levelAt(now())>=8;
+  const rows=tabla();const top=rows.slice(0,3);const medallas=['🥇','🥈','🥉'];
+  const podio=top.map((f,i)=>`<div>${medallas[i]}<br><b>${h(f.nombre)}</b><br>${h(f.ministerio)}<br>${f.puntos} pts · ${fmtLargo(f.ms)}</div>`).join('')||'<p class="mut">Sin participantes aún.</p>';
+  const body=rows.map((f,i)=>`<tr><td>${i+1}</td><td>${h(f.nombre)}</td><td>${h(f.ministerio)}</td><td>${f.puntos}</td><td>${fmtLargo(f.ms)}</td></tr>`).join('');
+  const series=Object.keys(db.cortes).map(Number).sort((a,b)=>a-b).map(k=>{
+    const c=db.cortes[k];const t3=c.filas.slice(0,3).map(f=>h(f.nombre)+' ('+f.puntos+' pts)').join(' · ')||'—';
+    return `<h4>Corte ${k} · ${h(fmtFecha(c.fecha))}</h4><p class="nota">Top 3: ${t3}</p>`;
+  }).join('')||'<p class="mut">Sin cortes semanales todavía.</p>';
+  const estado=cerrado?'Cierre del nivel 7 confirmado.':`Provisional: el nivel 7 cierra el ${h(fmtFecha(levelStart(8)))}.`;
+  return `<div class="card"><h3>Tablero final</h3><p class="nota">${estado}</p>
+  <div class="podio">${podio}</div>
+  <table><tr><th>#</th><th>Nombre</th><th>Ministerio</th><th>Puntos</th><th>Tiempo total</th></tr>${body}</table>
+  <h3>Serie de cortes semanales</h3>${series}
+  <label>CSV del tablero final<textarea id="csv" readonly rows="5">${h(csvFilas(rows))}</textarea></label>
+  <button class="sec" onclick="copiarCSV()">Copiar CSV</button></div>`;
+}
+
+init();
+</script>
+</body>
+</html>
