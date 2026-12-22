@@ -114,18 +114,42 @@ async function cargarEstado() {
 }
 
 // Refresca la pantalla del participante, sin tocar formularios ni campos en edición
+// Refresca sin borrar lo que la persona escribe: nunca mientras un campo tiene el foco.
+// Si el participante ya entró, actualiza su inicio; si la pantalla de acceso o la de
+// "sin conexión" quedó desactualizada (por ejemplo, la primera carga falló), la vuelve a dibujar.
 function refrescarInicio() {
-  if (S.game || S.ultimo || S.tab !== 'jugar' || !S.est || !S.est.yo) return;
+  if (S.game || S.ultimo || S.tab !== 'jugar') return;
   const a = document.activeElement;
   if (a && a.closest('#app') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;
-  render();
+  if (S.est && S.est.yo) { render(); return; }
+  const esperada = S.est ? 'acceso' : 'sin';
+  if (S.vista !== esperada) render();
 }
 
+// Borrador del formulario de registro: se guarda mientras la persona escribe,
+// para que no se pierda si la pantalla se vuelve a dibujar o la página se recarga.
+function guardarBorrador() {
+  const f = $('#f-reg');
+  if (!f) return;
+  try { sessionStorage.setItem('borradorRegistro', JSON.stringify({ nombre: f.nombre.value, tel: f.tel.value, min: f.min.value, otro: f.otro.value, consent: f.consent.checked })); } catch (e) { /* sin almacenamiento */ }
+}
+function leerBorrador() {
+  try { return JSON.parse(sessionStorage.getItem('borradorRegistro') || 'null') || {}; } catch (e) { return {}; }
+}
+function borrarBorrador() { try { sessionStorage.removeItem('borradorRegistro'); } catch (e) { /* sin almacenamiento */ } }
+
 async function init() {
+  $('#app').addEventListener('input', e => { if (e.target.closest && e.target.closest('#f-reg')) guardarBorrador(); });
+  $('#app').addEventListener('change', e => { if (e.target.closest && e.target.closest('#f-reg')) guardarBorrador(); });
   render();
   await cargarEstado();
   render();
   setInterval(async () => { await cargarEstado(); refrescarInicio(); }, 30000);
+  // Si la primera carga falla (por ejemplo, el servidor tarda en responder), reintenta cada 5 s
+  const reintento = setInterval(async () => {
+    if (S.est) { clearInterval(reintento); return; }
+    await cargarEstado(); refrescarInicio();
+  }, 5000);
 }
 
 /* ---------- Render ---------- */
@@ -136,7 +160,7 @@ function render() {
   let v;
   if (S.ultimo) v = vistaResultado();
   else if (S.game) v = S.game.revision ? vistaRevision() : vistaJuego();
-  else if (S.tab === 'jugar') v = !S.est ? vistaSinConexion() : (S.est.yo ? vistaInicio() : vistaAcceso());
+  else if (S.tab === 'jugar') { S.vista = !S.est ? 'sin' : 'acceso'; v = !S.est ? vistaSinConexion() : (S.est.yo ? vistaInicio() : vistaAcceso()); }
   else v = S.admin ? vistaAdmin() : vistaAdminLogin();
   $('#app').innerHTML = v;
 }
@@ -148,15 +172,16 @@ function vistaSinConexion() {
 
 /* ---------- Acceso ---------- */
 function vistaAcceso() {
-  const ops = [...S.est.ministerios, 'Otro'].map(m => `<option>${h(m)}</option>`).join('');
+  const b = leerBorrador();
+  const ops = [...S.est.ministerios, 'Otro'].map(m => `<option${m === b.min ? ' selected' : ''}>${h(m)}</option>`).join('');
   return `<div class="card">
   <div class="tabs"><button id="t-reg" class="activo" onclick="tabAcc('reg')">Registrarme</button><button id="t-log" onclick="tabAcc('log')">Ingresar</button></div>
   <form id="f-reg" onsubmit="registrar(event)">
-    <label>Nombre completo<input name="nombre" required minlength="3" autocomplete="name"></label>
-    <label>Teléfono celular<input name="tel" required inputmode="tel" autocomplete="tel"></label>
+    <label>Nombre completo<input name="nombre" required minlength="3" autocomplete="name" value="${h(b.nombre || '')}"></label>
+    <label>Teléfono celular<input name="tel" required inputmode="tel" autocomplete="tel" value="${h(b.tel || '')}"></label>
     <label>Ministerio<select name="min">${ops}</select></label>
-    <label>Si elegiste "Otro", escribe el ministerio<input name="otro"></label>
-    <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="consent" style="width:auto;margin-top:4px"> <span>Autorizo el tratamiento de mis datos personales para este juego, conforme a la Ley 1581 de 2012 de Colombia.</span></label>
+    <label>Si elegiste "Otro", escribe el ministerio<input name="otro" value="${h(b.otro || '')}"></label>
+    <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="consent" style="width:auto;margin-top:4px"${b.consent ? ' checked' : ''}> <span>Autorizo el tratamiento de mis datos personales para este juego, conforme a la Ley 1581 de 2012 de Colombia.</span></label>
     <button type="submit">Registrarme y comenzar</button>
   </form>
   <form id="f-log" hidden onsubmit="ingresar(event)">
@@ -179,6 +204,7 @@ async function registrar(e) {
   boton.disabled = true;
   try {
     const j = await api('registrar', { nombre: f.nombre.value, telefono: f.tel.value, ministerio: f.min.value, otro: f.otro.value, consentimiento: f.consent.checked });
+    borrarBorrador();
     await iniciarSesion(j.token);
   } catch (err) { toast(err.message); boton.disabled = false; }
 }
