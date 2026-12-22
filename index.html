@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>¿Quién quiere ser peregrino? (prototipo)</title>
+<title>¿Quién quiere ser peregrino?</title>
 <style>
 :root{--azul:#004A99;--oro:#D4A537;--bg:#F3F6FB;--tx:#14233A;--card:#fff;--mut:#5b6b80;--bad:#B3261E}
 @media (prefers-color-scheme:dark){:root{--bg:#0B1B2E;--tx:#EAF1FA;--card:#13294A;--mut:#9fb3cc}}
@@ -46,11 +46,10 @@ th,td{padding:8px;border-bottom:1px solid #c8d3e3;text-align:left;vertical-align
 #modal[hidden]{display:none}
 #modal .caja{background:var(--card);border-radius:14px;padding:20px;max-width:420px}
 #toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:#14233A;color:#fff;padding:10px 16px;border-radius:10px;display:none;z-index:10;max-width:90%}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<header><span class="logo">ICT</span><div><h1>¿Quién quiere ser peregrino?</h1><small>Club Shalom · Prototipo</small></div></header>
+<header><span class="logo">ICT</span><div><h1>¿Quién quiere ser peregrino?</h1><small>Club Shalom · ICT</small></div></header>
 <main>
 <div id="nav"></div>
 <div id="app"></div>
@@ -58,141 +57,96 @@ th,td{padding:8px;border-bottom:1px solid #c8d3e3;text-align:left;vertical-align
 <div id="modal" hidden><div class="caja"><p id="modal-msg"></p><div class="fila"><button class="sec" onclick="cerrarModal()">Cancelar</button><button id="modal-ok" onclick="okModal()">OK</button></div></div></div>
 <div id="toast"></div>
 <script>
-const KEY='peregrino_v1';
-const DEF_START=Date.parse('2026-12-12T10:00:00-05:00'); // Sábado 10:00 a. m. (Colombia)
-const WEEK=7*24*3600*1000;
-const PUNTOS=d=>d*10;
-const ADMIN_PIN='shalom2026'; // Solo para pruebas: cámbialo antes de usarlo
-const MINISTERIOS_DEFAULT=['Años dorados','Damas','PEC','Mayo - Juventudes','Parejas','Mic','Rayces'];
-const SAMPLE=[
-{nivel:1,dificultad:1,tipo:'biblica',enunciado:'Según Génesis 12:1, ¿a dónde llamó Dios a Abraham a ir?',opciones:['A la tierra que Dios le mostraría','A Egipto','A Babilonia','A Jerusalén'],correcta:0,referencia:'Génesis 12:1',fuente_url:null,estado:'borrador'},
-{nivel:1,dificultad:2,tipo:'biblica',enunciado:'Según la promesa de Génesis 15:18, ¿qué río marca el límite norte de la tierra dada a la descendencia de Abraham?',opciones:['El Jordán','El Éufrates','El Nilo','El Tigris'],correcta:1,referencia:'Génesis 15:18',fuente_url:null,estado:'borrador'},
-{nivel:1,dificultad:3,tipo:'biblica',enunciado:'¿Qué nombre dio Jacob al lugar donde tuvo el sueño de la escalera, que significa "casa de Dios"?',opciones:['Peniel','Bet-el','Mahanaim','Siquem'],correcta:1,referencia:'Génesis 28:19',fuente_url:null,estado:'borrador'},
-{nivel:1,dificultad:4,tipo:'biblica',enunciado:'Al conquistar Jerusalén, ¿qué fortaleza tomó David, la cual la Biblia llama también "la ciudad de David"?',opciones:['La fortaleza de Sion','La fortaleza de Meguido','La fortaleza de Samaria','La fortaleza de Hebrón'],correcta:0,referencia:'2 Samuel 5:7',fuente_url:null,estado:'borrador'},
-{nivel:1,dificultad:5,tipo:'biblica',enunciado:'¿En qué año de su reinado comenzó Salomón a edificar la casa de Jehová?',opciones:['El primero','El segundo','El cuarto','El séptimo'],correcta:2,referencia:'1 Reyes 6:1',fuente_url:null,estado:'borrador'},
-{nivel:1,dificultad:6,tipo:'biblica',enunciado:'Según Isaías 2:3, ¿de qué ciudad saldrá la palabra de Jehová?',opciones:['Belén','Jerusalén','Hebrón','Samaria'],correcta:1,referencia:'Isaías 2:3',fuente_url:null,estado:'borrador'},
-{nivel:1,dificultad:7,tipo:'biblica',enunciado:'Según Hechos 1:8, ¿en qué orden serían testigos los discípulos?',opciones:['Samaria, Judea, Jerusalén y los confines de la tierra','Jerusalén, Judea, Samaria y hasta lo último de la tierra','Judea, Galilea, Jerusalén y Roma','Jerusalén, Galilea, Samaria y Antioquía'],correcta:1,referencia:'Hechos 1:8',fuente_url:null,estado:'borrador'}
-];
+// Dirección de la aplicación web de Apps Script (termina en /exec). Ver SETUP.md.
+const API_URL = window.PEREGRINO_API || 'https://script.google.com/macros/s/AKfycbwAax8DHb2GWOkBkJWKrlnBjl5cyf12YkMxtBr0_-Z-hy1qBqmpwzIa9gOxKVpDh0wBVQ/exec';
+const SEMANA = 7 * 24 * 3600 * 1000;
 
-let db=null;
-let S={tab:'jugar',admin:false,adminTab:'config',user:null,game:null,ultimo:null,timer:null,filtro:'Todos',corteVer:null};
-let _ok=null;
+let S = {
+  tab: 'jugar', token: localStorage.getItem('sesion') || null, est: null, reloj: 0, errorRed: null,
+  game: null, ultimo: null, timer: null, admin: false, pin: null, adm: null,
+  adminTab: 'config', filtro: 'Todos', corteVer: null
+};
+let _ok = null, _tt;
 
-const $=s=>document.querySelector(s);
-const h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-function fmt(ms){const s=Math.floor((ms||0)/1000);return String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
-function fmtLargo(ms){const s=Math.floor((ms||0)/1000);const hh=Math.floor(s/3600);return (hh?hh+':':'')+String(Math.floor(s%3600/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');}
-function fmtFecha(t){return new Date(t).toLocaleString('es-CO',{timeZone:'America/Bogota',dateStyle:'full',timeStyle:'short'});}
-function localInput(t){return new Date(t-5*3600000).toISOString().slice(0,16);}
-function norm(t){return String(t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();}
-let _tt;function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(_tt);_tt=setTimeout(()=>t.style.display='none',2800);}
-function confirmar(msg,okTxt,cb){_ok=cb;$('#modal-msg').textContent=msg;$('#modal-ok').textContent=okTxt;$('#modal').hidden=false;}
-function cerrarModal(){$('#modal').hidden=true;_ok=null;}
-function okModal(){const f=_ok;cerrarModal();if(f)f();}
-function csvFilas(filas){
-  const cab=['Puesto','Nombre','Teléfono','Ministerio','Puntos','Tiempo','Enviados','Abandonados'];
-  const lin=[cab,...filas.map((f,i)=>[i+1,f.nombre,f.telefono,f.ministerio,f.puntos,fmtLargo(f.ms),f.enviados,f.abandonados])];
-  return lin.map(l=>l.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')).join('\n');
+const $ = s => document.querySelector(s);
+const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const now = () => Date.now() + S.reloj; // reloj del servidor, no del dispositivo
+function fmt(ms) { const s = Math.floor((ms || 0) / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+function fmtLargo(ms) { const s = Math.floor((ms || 0) / 1000); const hh = Math.floor(s / 3600); return (hh ? hh + ':' : '') + String(Math.floor(s % 3600 / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+function fmtFecha(t) { return new Date(t).toLocaleString('es-CO', { timeZone: 'America/Bogota', dateStyle: 'full', timeStyle: 'short' }); }
+function localInput(t) { return new Date(t - 5 * 3600000).toISOString().slice(0, 16); }
+function etiqueta(e) { return e === 'enviado' ? 'Enviado' : (e === 'en_curso' ? 'En curso' : 'Abandonado'); }
+function mensajeErrores(errs) {
+  return errs.length ? '<p><b>Errores:</b></p><ul>' + errs.map(e => '<li>' + h(e) + '</li>').join('') + '</ul>' : '<p><b>Banco válido.</b></p>';
 }
-function copiarCSV(){const t=$('#csv');t.select();try{navigator.clipboard.writeText(t.value).then(()=>toast('CSV copiado'),()=>toast('Copia el texto manualmente'));}catch(e){toast('Copia el texto manualmente');}}
+function toast(m) { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(_tt); _tt = setTimeout(() => t.style.display = 'none', 2800); }
+function confirmar(msg, okTxt, cb) { _ok = cb; $('#modal-msg').textContent = msg; $('#modal-ok').textContent = okTxt; $('#modal').hidden = false; }
+function cerrarModal() { $('#modal').hidden = true; _ok = null; }
+function okModal() { const f = _ok; cerrarModal(); if (f) f(); }
+function csvFilas(filas) {
+  const cab = ['Puesto', 'Nombre', 'Teléfono', 'Ministerio', 'Puntos', 'Tiempo', 'Enviados', 'Abandonados'];
+  const lin = [cab, ...filas.map((f, i) => [i + 1, f.nombre, f.telefono, f.ministerio, f.puntos, fmtLargo(f.ms), f.enviados, f.abandonados])];
+  return lin.map(l => l.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
+}
+function copiarCSV() { const t = $('#csv'); t.select(); navigator.clipboard.writeText(t.value).then(() => toast('CSV copiado'), () => toast('Copia el texto manualmente')); }
 
-/* ---------- Datos ---------- */
-function load(){
-  try{db=JSON.parse(localStorage.getItem(KEY));}catch(e){db=null;}
-  if(!db){db={config:{start:DEF_START,offset:0},ministerios:[...MINISTERIOS_DEFAULT],players:{},attempts:{},cortes:{},questions:SAMPLE};save();}
-  // Migración: si el navegador guardó la lista anterior de ministerios, usa la nueva lista
-  const anterior=['Mujeres','Hombres','Jóvenes','Niños','Familia del Club Shalom'];
-  if(JSON.stringify(db.ministerios)===JSON.stringify(anterior)){db.ministerios=[...MINISTERIOS_DEFAULT];save();}
-}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(db));}catch(e){toast('No se pudo guardar en este navegador');}}
-const now=()=>Date.now()+(db.config.offset||0);
-const levelStart=k=>db.config.start+(k-1)*WEEK;
-function levelAt(t){if(t<db.config.start)return 0;return Math.min(Math.floor((t-db.config.start)/WEEK)+1,8);}
-
-function validar(qs){
-  const err=[],vistos={};
-  if(!Array.isArray(qs))return['El banco debe ser una lista (array) de preguntas.'];
-  for(let k=1;k<=7;k++){
-    const lv=qs.filter(q=>q&&q.nivel===k);
-    if(!lv.length)continue;
-    if(lv.length!==7)err.push(`Nivel ${k}: debe tener 7 preguntas (tiene ${lv.length}).`);
-    const ext=lv.filter(q=>q.tipo==='externa').length;
-    if(ext>2)err.push(`Nivel ${k}: máximo 2 preguntas externas (tiene ${ext}).`);
-    const difs=lv.map(q=>q.dificultad).sort((a,b)=>a-b).join(',');
-    if(difs!=='1,2,3,4,5,6,7')err.push(`Nivel ${k}: las dificultades deben ser 1 a 7 sin repetir.`);
-    lv.forEach((q,i)=>{
-      const p=`Nivel ${k}, pregunta ${i+1}:`;
-      if(!q.enunciado)err.push(p+' falta el enunciado.');
-      if(!Array.isArray(q.opciones)||q.opciones.length!==4)err.push(p+' debe tener exactamente 4 opciones.');
-      if(!(Number.isInteger(q.correcta)&&q.correcta>=0&&q.correcta<=3))err.push(p+' la respuesta correcta debe ser 0, 1, 2 o 3.');
-      if(q.tipo==='biblica'){if(!q.referencia)err.push(p+' falta la referencia bíblica (libro, capítulo y versículo).');}
-      else if(q.tipo==='externa'){if(!(typeof q.fuente_url==='string'&&q.fuente_url.startsWith('https://')))err.push(p+' la pregunta externa necesita un enlace https de fuente.');}
-      else err.push(p+' el tipo debe ser "biblica" o "externa".');
-      const n=norm(q.enunciado||'');
-      if(n){if(vistos[n])err.push(`Pregunta repetida: "${q.enunciado}" (niveles ${vistos[n]} y ${k}).`);else vistos[n]=k;}
-    });
-  }
-  return err;
-}
-function levelReady(k){
-  const lv=db.questions.filter(q=>q&&q.nivel===k);
-  if(lv.length!==7)return false;
-  return validar(db.questions).every(e=>!e.startsWith(`Nivel ${k},`)&&!e.startsWith(`Nivel ${k}:`)&&!e.startsWith('Pregunta repetida'));
-}
-function tabla(corte=Infinity){
-  const f={};
-  Object.keys(db.players).forEach(tel=>{const p=db.players[tel];f[tel]={telefono:tel,nombre:p.nombre,ministerio:p.ministerio,puntos:0,ms:0,enviados:0,abandonados:0};});
-  Object.values(db.attempts).forEach(a=>{
-    if(a.fin>corte||!f[a.telefono])return;
-    const x=f[a.telefono];
-    if(a.estado==='enviado'){x.puntos+=a.puntos;x.ms+=a.ms;x.enviados++;}else x.abandonados++;
-  });
-  return Object.values(f).sort((a,b)=>b.puntos-a.puntos||a.ms-b.ms||a.nombre.localeCompare(b.nombre));
-}
-function historial(tel){return Object.values(db.attempts).filter(a=>a.telefono===tel).sort((a,b)=>a.nivel-b.nivel);}
-function ensureCortes(){
-  const t=now();let cambio=false;
-  for(let k=1;k<=7;k++){
-    if(t>=levelStart(k+1)&&!db.cortes[k]){db.cortes[k]={nivel:k,fecha:levelStart(k+1),filas:tabla(levelStart(k+1))};cambio=true;}
-  }
-  if(cambio)save();
-}
-function registrarAbandono(tel,k){
-  const key=tel+'|'+k;
-  if(!db.attempts[key])db.attempts[key]={telefono:tel,nivel:k,estado:'abandonado',puntos:0,ms:0,fin:now()};
-  localStorage.removeItem('enCurso');save();
+/* ---------- Comunicación con el servidor ---------- */
+async function api(action, datos = {}) {
+  let r;
+  try {
+    r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, ...datos }) });
+  } catch (e) { throw new Error('Sin conexión con el servidor. Intenta de nuevo.'); }
+  let j = null;
+  try { j = await r.json(); } catch (e) { j = null; }
+  if (!j) throw new Error('El servidor no respondió correctamente.');
+  if (!j.ok) { const err = new Error(j.error || 'Error del servidor'); err.servidor = true; throw err; }
+  return j;
 }
 
-/* ---------- Inicio ---------- */
-function init(){
-  load();
-  const ec=localStorage.getItem('enCurso');
-  if(ec){try{const {phone,k}=JSON.parse(ec);registrarAbandono(phone,k);}catch(e){localStorage.removeItem('enCurso');}}
-  S.user=localStorage.getItem('sesion')||null;
-  if(S.user&&!db.players[S.user])S.user=null;
-  window.addEventListener('pagehide',()=>{if(S.game)registrarAbandono(S.game.phone,S.game.k);});
-  setInterval(()=>{ensureCortes();if(!S.game&&S.tab==='jugar')render();},30000);
+async function cargarEstado() {
+  try {
+    const j = await api('estado', { token: S.token });
+    S.est = j; S.reloj = j.ahora - Date.now(); S.errorRed = null;
+    if (!j.yo && S.token) { S.token = null; localStorage.removeItem('sesion'); }
+  } catch (e) { S.errorRed = e.message; }
+}
+
+// Refresca la pantalla del participante, sin tocar formularios ni campos en edición
+function refrescarInicio() {
+  if (S.game || S.ultimo || S.tab !== 'jugar' || !S.est || !S.est.yo) return;
+  const a = document.activeElement;
+  if (a && a.closest('#app') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return;
   render();
 }
 
-/* ---------- Render principal ---------- */
-function render(){
-  ensureCortes();
-  let nav='';
-  if(!S.game&&!S.ultimo)nav=`<div class="tabs"><button class="${S.tab==='jugar'?'activo':''}" onclick="irTab('jugar')">Jugar</button><button class="${S.tab==='admin'?'activo':''}" onclick="irTab('admin')">Administrador</button></div>`;
-  $('#nav').innerHTML=nav;
-  let v;
-  if(S.ultimo)v=vistaResultado();
-  else if(S.game)v=S.game.revision?vistaRevision():vistaJuego();
-  else if(S.tab==='jugar')v=S.user?vistaInicio():vistaAcceso();
-  else v=S.admin?vistaAdmin():vistaAdminLogin();
-  $('#app').innerHTML=v;
+async function init() {
+  render();
+  await cargarEstado();
+  render();
+  setInterval(async () => { await cargarEstado(); refrescarInicio(); }, 30000);
 }
-function irTab(t){S.tab=t;render();}
+
+/* ---------- Render ---------- */
+function render() {
+  let nav = '';
+  if (!S.game && !S.ultimo) nav = `<div class="tabs"><button class="${S.tab === 'jugar' ? 'activo' : ''}" onclick="irTab('jugar')">Jugar</button><button class="${S.tab === 'admin' ? 'activo' : ''}" onclick="irTab('admin')">Administrador</button></div>`;
+  $('#nav').innerHTML = nav;
+  let v;
+  if (S.ultimo) v = vistaResultado();
+  else if (S.game) v = S.game.revision ? vistaRevision() : vistaJuego();
+  else if (S.tab === 'jugar') v = !S.est ? vistaSinConexion() : (S.est.yo ? vistaInicio() : vistaAcceso());
+  else v = S.admin ? vistaAdmin() : vistaAdminLogin();
+  $('#app').innerHTML = v;
+}
+function irTab(t) { S.tab = t; render(); }
+async function reintentar() { await cargarEstado(); render(); }
+function vistaSinConexion() {
+  return `<div class="card">${S.errorRed ? `<p>No se pudo conectar con el servidor.</p><p class="nota">${h(S.errorRed)}</p><button onclick="reintentar()">Reintentar</button>` : '<p>Conectando con el servidor…</p>'}</div>`;
+}
 
 /* ---------- Acceso ---------- */
-function vistaAcceso(){
-  const ops=[...db.ministerios,'Otro'].map(m=>`<option>${h(m)}</option>`).join('');
+function vistaAcceso() {
+  const ops = [...S.est.ministerios, 'Otro'].map(m => `<option>${h(m)}</option>`).join('');
   return `<div class="card">
   <div class="tabs"><button id="t-reg" class="activo" onclick="tabAcc('reg')">Registrarme</button><button id="t-log" onclick="tabAcc('log')">Ingresar</button></div>
   <form id="f-reg" onsubmit="registrar(event)">
@@ -209,177 +163,231 @@ function vistaAcceso(){
     <button type="submit">Ingresar</button>
   </form></div>`;
 }
-function tabAcc(t){
-  $('#f-reg').hidden=t!=='reg';$('#f-log').hidden=t!=='log';
-  $('#t-reg').className=t==='reg'?'activo':'';$('#t-log').className=t==='log'?'activo':'';
+function tabAcc(t) {
+  $('#f-reg').hidden = t !== 'reg'; $('#f-log').hidden = t !== 'log';
+  $('#t-reg').className = t === 'reg' ? 'activo' : ''; $('#t-log').className = t === 'log' ? 'activo' : '';
 }
-function login(tel){S.user=tel;localStorage.setItem('sesion',tel);render();}
-function registrar(e){
-  e.preventDefault();const f=e.target;
-  const nombre=f.nombre.value.trim();const tel=f.tel.value.replace(/\D/g,'');
-  let min=f.min.value;if(min==='Otro')min=f.otro.value.trim()||'Otro';
-  if(nombre.length<3)return toast('Escribe tu nombre completo');
-  if(tel.length<7||tel.length>15)return toast('Teléfono no válido');
-  if(!f.consent.checked)return toast('Debes autorizar el tratamiento de datos');
-  if(db.players[tel])return toast('Este teléfono ya está registrado: usa la pestaña Ingresar');
-  db.players[tel]={nombre,ministerio:min,creado:now()};save();login(tel);
+async function iniciarSesion(token) {
+  S.token = token; localStorage.setItem('sesion', token);
+  await cargarEstado(); render();
 }
-function ingresar(e){
-  e.preventDefault();const f=e.target;const tel=f.tel.value.replace(/\D/g,'');const p=db.players[tel];
-  if(!p||norm(p.nombre)!==norm(f.nombre.value))return toast('El teléfono o el nombre no coinciden');
-  login(tel);
+async function registrar(e) {
+  e.preventDefault();
+  const f = e.target, boton = f.querySelector('button[type=submit]');
+  boton.disabled = true;
+  try {
+    const j = await api('registrar', { nombre: f.nombre.value, telefono: f.tel.value, ministerio: f.min.value, otro: f.otro.value, consentimiento: f.consent.checked });
+    await iniciarSesion(j.token);
+  } catch (err) { toast(err.message); boton.disabled = false; }
 }
-function salirSesion(){S.user=null;localStorage.removeItem('sesion');render();}
+async function ingresar(e) {
+  e.preventDefault();
+  const f = e.target, boton = f.querySelector('button[type=submit]');
+  boton.disabled = true;
+  try {
+    const j = await api('ingresar', { telefono: f.tel.value, nombre: f.nombre.value });
+    await iniciarSesion(j.token);
+  } catch (err) { toast(err.message); boton.disabled = false; }
+}
+async function salirSesion() {
+  S.token = null; localStorage.removeItem('sesion');
+  S.est = { ...S.est, yo: null }; render();
+  await cargarEstado(); render();
+}
 
 /* ---------- Inicio del participante ---------- */
-function vistaInicio(){
-  const p=db.players[S.user];const act=levelAt(now());
-  let cards='';
-  for(let k=1;k<=7;k++){
-    const a=db.attempts[S.user+'|'+k];let est,acc='';
-    if(a)est=a.estado==='enviado'?`Enviado · ${a.puntos} pts · ${fmt(a.ms)}`:'Abandonado · 0 pts';
-    else if(act>k)est='Cerrado · no participaste';
-    else if(act===k){if(levelReady(k)){est='Abierto ahora';acc=`<button onclick="iniciar(${k})">Jugar nivel ${k}</button>`;}else est='Próximamente · preguntas en preparación';}
-    else est='Abre: '+fmtFecha(levelStart(k));
-    cards+=`<div class="card"><b>Nivel ${k}</b> · ${h(est)}<br>${acc}</div>`;
-  }
-  const hist=historial(S.user);const env=hist.filter(a=>a.estado==='enviado');
-  const tp=env.reduce((s,a)=>s+a.puntos,0),tm=env.reduce((s,a)=>s+a.ms,0);
-  const filas=hist.map(a=>`<tr><td>${a.nivel}</td><td>${a.estado==='enviado'?'Enviado':'Abandonado'}</td><td>${a.puntos}</td><td>${fmt(a.ms)}</td></tr>`).join('')||'<tr><td colspan="4" class="mut">Aún no tienes niveles jugados.</td></tr>';
-  return `<div class="card"><div class="fila-sb"><span>Hola, <b>${h(p.nombre)}</b></span><button class="sec mini" onclick="salirSesion()">Cerrar sesión</button></div><p class="nota">Ministerio: ${h(p.ministerio)}</p></div>
+function vistaInicio() {
+  const y = S.est.yo;
+  let cards = '';
+  S.est.niveles.forEach(n => {
+    const a = y.intentos.find(x => x.nivel === n.k);
+    let est, acc = '';
+    if (a) {
+      if (a.estado === 'enviado') est = `Enviado · ${a.puntos} pts · ${fmt(a.ms)}`;
+      else if (a.estado === 'en_curso') { est = 'En curso'; if (n.estado === 'abierto') acc = `<button onclick="iniciar(${n.k})">Continuar nivel ${n.k}</button>`; }
+      else est = 'Abandonado · 0 pts';
+    } else if (n.estado === 'cerrado') est = 'Cerrado · no participaste';
+    else if (n.estado === 'abierto') {
+      if (n.listo) { est = 'Abierto ahora'; acc = `<button onclick="iniciar(${n.k})">Jugar nivel ${n.k}</button>`; }
+      else est = 'Próximamente · preguntas en preparación';
+    } else est = 'Abre: ' + fmtFecha(n.apertura);
+    cards += `<div class="card"><b>Nivel ${n.k}</b> · ${h(est)}<br>${acc}</div>`;
+  });
+  const env = y.intentos.filter(a => a.estado === 'enviado');
+  const tp = env.reduce((s, a) => s + a.puntos, 0), tm = env.reduce((s, a) => s + a.ms, 0);
+  const filas = [...y.intentos].sort((a, b) => a.nivel - b.nivel)
+    .map(a => `<tr><td>${a.nivel}</td><td>${etiqueta(a.estado)}</td><td>${a.puntos}</td><td>${fmt(a.ms)}</td></tr>`).join('')
+    || '<tr><td colspan="4" class="mut">Aún no tienes niveles jugados.</td></tr>';
+  return `<div class="card"><div class="fila-sb"><span>Hola, <b>${h(y.nombre)}</b></span><button class="sec mini" onclick="salirSesion()">Cerrar sesión</button></div><p class="nota">Ministerio: ${h(y.ministerio)}</p></div>
   ${cards}
   <div class="card"><h3>Mi histórico</h3><table><tr><th>Nivel</th><th>Estado</th><th>Puntos</th><th>Tiempo</th></tr>${filas}<tr><th colspan="2">Totales</th><th>${tp}</th><th>${fmtLargo(tm)}</th></tr></table></div>`;
 }
 
 /* ---------- Juego ---------- */
-function iniciar(k){
-  const tel=S.user;if(!tel)return;
-  if(db.attempts[tel+'|'+k])return toast('Ya participaste en este nivel');
-  if(levelAt(now())!==k||!levelReady(k))return toast('Este nivel no está disponible');
-  const qs=db.questions.filter(q=>q&&q.nivel===k).sort((a,b)=>a.dificultad-b.dificultad);
-  S.game={phone:tel,k,qs,resp:Array(7).fill(null),idx:0,t0:Date.now(),revision:false};
-  localStorage.setItem('enCurso',JSON.stringify({phone:tel,k}));
-  render();
-  clearInterval(S.timer);
-  S.timer=setInterval(()=>{const c=$('#cron');if(c&&S.game)c.textContent=fmt(Date.now()-S.game.t0);},1000);
+async function iniciar(k) {
+  try {
+    const j = await api('iniciarNivel', { token: S.token, nivel: k });
+    S.game = { k: k, qs: j.preguntas, resp: Array(7).fill(null), idx: 0, inicio: j.inicio, revision: false };
+    clearInterval(S.timer);
+    S.timer = setInterval(() => { const c = $('#cron'); if (c && S.game) c.textContent = fmt(now() - S.game.inicio); }, 1000);
+    render();
+  } catch (err) { toast(err.message); await cargarEstado(); render(); }
 }
-function fin(){clearInterval(S.timer);S.timer=null;S.game=null;}
-function vistaJuego(){
-  const g=S.game;const q=g.qs[g.idx];
+function fin() { clearInterval(S.timer); S.timer = null; S.game = null; }
+function vistaJuego() {
+  const g = S.game, q = g.qs[g.idx];
   return `<div class="card">
-  <div class="fila-sb"><span>Nivel ${g.k} · Pregunta ${g.idx+1} de 7</span><span>Tiempo activo <b id="cron">${fmt(Date.now()-g.t0)}</b></span></div>
-  <div class="barra"><i style="width:${(g.idx+1)/7*100}%"></i></div>
-  <p class="pts">Vale ${PUNTOS(q.dificultad)} pts · dificultad ${q.dificultad} de 7</p>
+  <div class="fila-sb"><span>Nivel ${g.k} · Pregunta ${g.idx + 1} de 7</span><span>Tiempo activo <b id="cron">${fmt(now() - g.inicio)}</b></span></div>
+  <div class="barra"><i style="width:${(g.idx + 1) / 7 * 100}%"></i></div>
+  <p class="pts">Vale ${q.dificultad * 10} pts · dificultad ${q.dificultad} de 7</p>
   <h2 class="enun">${h(q.enunciado)}</h2>
-  <div class="opc">${q.opciones.map((o,i)=>`<button class="${g.resp[g.idx]===i?'sel':''}" onclick="elegir(${i})">${String.fromCharCode(65+i)}. ${h(o)}</button>`).join('')}</div>
-  <div class="fila" style="margin-top:14px"><button class="sec" onclick="mover(-1)" ${g.idx===0?'disabled':''}>Anterior</button><button onclick="mover(1)" ${g.idx===6?'disabled':''}>Siguiente</button></div>
+  <div class="opc">${q.opciones.map((o, i) => `<button class="${g.resp[g.idx] === i ? 'sel' : ''}" onclick="elegir(${i})">${String.fromCharCode(65 + i)}. ${h(o)}</button>`).join('')}</div>
+  <div class="fila" style="margin-top:14px"><button class="sec" onclick="mover(-1)" ${g.idx === 0 ? 'disabled' : ''}>Anterior</button><button onclick="mover(1)" ${g.idx === 6 ? 'disabled' : ''}>Siguiente</button></div>
   <div class="fila"><button class="sec" onclick="revision()">Revisar respuestas</button><button class="peligro" onclick="pedirSalir()">Salir del juego</button></div>
   </div>`;
 }
-function elegir(i){S.game.resp[S.game.idx]=i;render();}
-function mover(d){S.game.idx=Math.max(0,Math.min(6,S.game.idx+d));render();}
-function revision(){S.game.revision=true;render();}
-function volverJuego(){S.game.revision=false;render();}
-function irA(i){S.game.idx=i;S.game.revision=false;render();}
-function vistaRevision(){
-  const g=S.game;const sin=g.resp.filter(r=>r===null).length;
-  const filas=g.qs.map((q,i)=>`<li style="margin-bottom:10px"><b>${i+1}.</b> ${h(q.enunciado)}<br><span class="mut">Tu respuesta: ${g.resp[i]===null?'sin responder':h(q.opciones[g.resp[i]])}</span> <button class="sec mini" onclick="irA(${i})">Cambiar</button></li>`).join('');
-  return `<div class="card"><h2>Revisión del nivel ${g.k}</h2><p class="mut">Tiempo activo: <b id="cron">${fmt(Date.now()-g.t0)}</b></p><ol style="padding-left:20px">${filas}</ol><p>${sin?`Tienes ${sin} pregunta(s) sin responder.`:'Todas las preguntas tienen respuesta.'}</p><div class="fila"><button class="sec" onclick="volverJuego()">Volver al juego</button><button onclick="pedirEnviar()">Enviar respuestas</button></div></div>`;
+function elegir(i) { S.game.resp[S.game.idx] = i; render(); }
+function mover(d) { S.game.idx = Math.max(0, Math.min(6, S.game.idx + d)); render(); }
+function revision() { S.game.revision = true; render(); }
+function volverJuego() { S.game.revision = false; render(); }
+function irA(i) { S.game.idx = i; S.game.revision = false; render(); }
+function vistaRevision() {
+  const g = S.game, sin = g.resp.filter(r => r === null).length;
+  const filas = g.qs.map((q, i) => `<li style="margin-bottom:10px"><b>${i + 1}.</b> ${h(q.enunciado)}<br><span class="mut">Tu respuesta: ${g.resp[i] === null ? 'sin responder' : h(q.opciones[g.resp[i]])}</span> <button class="sec mini" onclick="irA(${i})">Cambiar</button></li>`).join('');
+  return `<div class="card"><h2>Revisión del nivel ${g.k}</h2><p class="mut">Tiempo activo: <b id="cron">${fmt(now() - g.inicio)}</b></p><ol style="padding-left:20px">${filas}</ol><p>${sin ? `Tienes ${sin} pregunta(s) sin responder.` : 'Todas las preguntas tienen respuesta.'}</p><div class="fila"><button class="sec" onclick="volverJuego()">Volver al juego</button><button onclick="pedirEnviar()">Enviar respuestas</button></div></div>`;
 }
-function pedirEnviar(){
-  const g=S.game;const sin=g.resp.filter(r=>r===null).length;
-  confirmar(`¿Enviar tus respuestas del nivel ${g.k}? ${sin?sin+' pregunta(s) sin responder. ':''}Después no podrás cambiarlas.`,'Sí, enviar',enviar);
+function pedirEnviar() {
+  const g = S.game, sin = g.resp.filter(r => r === null).length;
+  confirmar(`¿Enviar tus respuestas del nivel ${g.k}? ${sin ? sin + ' pregunta(s) sin responder. ' : ''}Después no podrás cambiarlas.`, 'Sí, enviar', enviar);
 }
-function enviar(){
-  const g=S.game;let pts=0;
-  g.qs.forEach((q,i)=>{if(g.resp[i]===q.correcta)pts+=PUNTOS(q.dificultad);});
-  const ms=Date.now()-g.t0;
-  db.attempts[g.phone+'|'+g.k]={telefono:g.phone,nivel:g.k,estado:'enviado',puntos:pts,ms,fin:now()};
-  localStorage.removeItem('enCurso');save();
-  S.ultimo={k:g.k,pts,ms};fin();render();
+async function enviar() {
+  const g = S.game;
+  try {
+    const j = await api('enviarNivel', { token: S.token, nivel: g.k, respuestas: g.resp });
+    S.ultimo = { k: g.k, pts: j.puntos, ms: j.ms };
+    fin();
+    await cargarEstado();
+  } catch (err) {
+    toast(err.message);
+    // Si el servidor rechazó el envío, el nivel ya no está en curso; si fue la red, se conserva para reintentar
+    if (err.servidor) { fin(); await cargarEstado(); }
+  }
+  render();
 }
-function vistaResultado(){
-  const r=S.ultimo;
-  return `<div class="card centro"><h2>¡Tu respuesta fue enviada con éxito!</h2><p>Nivel ${r.k} · puntaje total del nivel</p><div class="grande">${r.pts} pts</div><p>Tiempo activo: ${fmt(r.ms)}</p><p class="nota">Las respuestas correctas se publicarán al cierre del nivel 7.</p><button onclick="S.ultimo=null;render()">Volver al inicio</button></div>`;
+function vistaResultado() {
+  const r = S.ultimo;
+  return `<div class="card centro"><h2>¡Tu respuesta fue enviada con éxito!</h2><p>Nivel ${r.k} · puntaje del nivel</p><div class="grande">${r.pts} pts</div><p>Tiempo activo: ${fmt(r.ms)}</p><p class="nota">Gracias por participar. Tu histórico está en el inicio.</p><button onclick="S.ultimo=null;render()">Volver al inicio</button></div>`;
 }
-function pedirSalir(){confirmar('¿Estás seguro de que quieres salir? Perderás la oportunidad de participar en este nivel.','Sí, salir',abandonarJuego);}
-function abandonarJuego(){const g=S.game;registrarAbandono(g.phone,g.k);fin();toast('Nivel abandonado: 0 puntos');render();}
+function pedirSalir() { confirmar('¿Estás seguro de que quieres salir? Perderás la oportunidad de participar en este nivel.', 'Sí, salir', abandonarJuego); }
+async function abandonarJuego() {
+  const g = S.game;
+  try { await api('abandonarNivel', { token: S.token, nivel: g.k }); }
+  catch (err) { toast(err.message); }
+  fin(); toast('Nivel abandonado: 0 puntos');
+  await cargarEstado(); render();
+}
 
 /* ---------- Administrador ---------- */
-function vistaAdminLogin(){
-  return `<div class="card"><h3>Modo administrador</h3><input id="pin" type="password" placeholder="PIN"><button onclick="pinAdmin()">Entrar</button><p class="nota">Acceso de prueba. En producción la autenticación va en el backend.</p></div>`;
+function vistaAdminLogin() {
+  return `<div class="card"><h3>Modo administrador</h3><input id="pin" type="password" placeholder="PIN"><button onclick="pinAdmin()">Entrar</button><p class="nota">El PIN se configura en el servidor (Propiedades del script).</p></div>`;
 }
-function pinAdmin(){if($('#pin').value===ADMIN_PIN){S.admin=true;render();}else toast('PIN incorrecto');}
-function salirAdmin(){S.admin=false;render();}
-function setAdminTab(t){S.adminTab=t;render();}
-function vistaAdmin(){
-  const tabs=[['config','Configuración'],['banco','Banco de preguntas'],['part','Participación'],['vivo','Tablero en vivo'],['cortes','Cortes semanales'],['final','Tablero final']];
-  const nav=tabs.map(([k,t])=>`<button class="${S.adminTab===k?'activo':''}" onclick="setAdminTab('${k}')">${t}</button>`).join('');
-  const cuerpo={config:vistaConfig,banco:vistaBanco,part:vistaPart,vivo:vistaVivo,cortes:vistaCortes,final:vistaFinal}[S.adminTab]();
-  return `<div class="card"><div class="tabs">${nav}</div></div>${cuerpo}<button class="sec" onclick="salirAdmin()">Salir del modo administrador</button>`;
+async function pinAdmin() {
+  const pin = $('#pin').value;
+  try {
+    const j = await api('adminResumen', { pin: pin });
+    S.pin = pin; S.adm = j; S.admin = true; render();
+  } catch (err) { toast(err.message); }
 }
-function vistaConfig(){
-  return `<div class="card"><h3>Fecha de inicio del Nivel 1</h3>
-  <input type="datetime-local" id="c-start" value="${localInput(db.config.start)}">
-  <p class="nota">Hora de Colombia (UTC-5). Los niveles 2 a 7 se activan cada 7 días, sábados a las 10:00 a. m.</p>
+async function refrescarAdmin() {
+  try { S.adm = await api('adminResumen', { pin: S.pin }); }
+  catch (err) {
+    toast(err.message);
+    if (err.servidor && /PIN/.test(err.message)) { S.admin = false; S.pin = null; S.adm = null; }
+  }
+  render();
+}
+function salirAdmin() { S.admin = false; S.pin = null; S.adm = null; render(); }
+function setAdminTab(t) { S.adminTab = t; render(); }
+function vistaAdmin() {
+  const tabs = [['config', 'Configuración'], ['banco', 'Banco de preguntas'], ['part', 'Participación'], ['vivo', 'Tablero en vivo'], ['cortes', 'Cortes semanales'], ['final', 'Tablero final']];
+  const nav = tabs.map(([k, t]) => `<button class="${S.adminTab === k ? 'activo' : ''}" onclick="setAdminTab('${k}')">${t}</button>`).join('');
+  const cuerpo = { config: vistaConfig, banco: vistaBanco, part: vistaPart, vivo: vistaVivo, cortes: vistaCortes, final: vistaFinal }[S.adminTab]();
+  return `<div class="card"><div class="fila"><div class="tabs">${nav}</div><button class="sec mini" onclick="refrescarAdmin()">Actualizar datos</button></div></div>${cuerpo}<button class="sec" onclick="salirAdmin()">Salir del modo administrador</button>`;
+}
+function vistaConfig() {
+  const a = S.adm;
+  return `<div class="card"><h3>Inicio del Nivel 1</h3>
+  <input type="datetime-local" id="c-start" value="${localInput(a.inicio)}">
+  <p class="nota">Hora de Colombia (UTC-5). Cada nivel abre 7 días después. Si cambias la fecha, los cortes se recalculan.</p>
   <button onclick="guardarStart()">Guardar fecha</button>
-  <h3>Hora simulada (solo pruebas)</h3>
-  <p class="nota">Hora del sistema: ${h(fmtFecha(Date.now()))}<br>Hora que usa el juego: ${h(fmtFecha(now()))}</p>
-  <input type="datetime-local" id="c-sim">
-  <div class="fila"><button onclick="aplicarSim()">Aplicar hora simulada</button><button class="sec" onclick="horaReal()">Volver a hora real</button></div>
   <h3>Ministerios (uno por línea)</h3>
-  <textarea id="c-min" rows="6">${h(db.ministerios.join('\n'))}</textarea>
+  <textarea id="c-min" rows="6">${h(a.ministerios.join('\n'))}</textarea>
   <button onclick="guardarMin()">Guardar ministerios</button>
   <h3>Datos de prueba</h3>
+  <p class="nota">Para respaldar los datos, en Google Sheets usa Archivo › Crear una copia.</p>
   <button class="peligro" onclick="pedirBorrar()">Borrar participantes, intentos y cortes</button></div>`;
 }
-function guardarStart(){const v=$('#c-start').value;if(!v)return toast('Escribe una fecha');db.config.start=Date.parse(v+':00-05:00');save();toast('Fecha guardada');render();}
-function aplicarSim(){const v=$('#c-sim').value;if(!v)return toast('Escribe una fecha simulada');db.config.offset=Date.parse(v+':00-05:00')-Date.now();save();render();}
-function horaReal(){db.config.offset=0;save();render();}
-function guardarMin(){db.ministerios=$('#c-min').value.split('\n').map(s=>s.trim()).filter(Boolean);save();toast('Ministerios guardados');render();}
-function pedirBorrar(){confirmar('Se borrarán todos los participantes, intentos y cortes. Esta acción no se puede deshacer.','Sí, borrar',()=>{db.players={};db.attempts={};db.cortes={};S.user=null;localStorage.removeItem('sesion');save();render();});}
-function vistaBanco(){
-  const filas=[1,2,3,4,5,6,7].map(k=>{
-    const n=db.questions.filter(q=>q&&q.nivel===k).length;
-    const ex=db.questions.filter(q=>q&&q.nivel===k&&q.tipo==='externa').length;
-    const est=levelReady(k)?'Listo para activar':(n===0?'Sin preguntas':'Incompleto o con errores');
-    return `<tr><td>${k}</td><td>${n}</td><td>${ex}</td><td>${est}</td></tr>`;
+async function guardarStart() {
+  const v = $('#c-start').value;
+  if (!v) return toast('Escribe una fecha');
+  try { await api('adminInicio', { pin: S.pin, inicio: Date.parse(v + ':00-05:00') }); toast('Fecha guardada'); await refrescarAdmin(); }
+  catch (err) { toast(err.message); }
+}
+async function guardarMin() {
+  const lista = $('#c-min').value.split('\n').map(s => s.trim()).filter(Boolean);
+  try { await api('adminMinisterios', { pin: S.pin, ministerios: lista }); toast('Ministerios guardados'); await refrescarAdmin(); }
+  catch (err) { toast(err.message); }
+}
+async function pedirBorrar() {
+  const t = prompt('Se borrarán todos los participantes, intentos y cortes. Descarga antes una copia en Google Sheets. Para confirmar, escribe BORRAR:');
+  if (t !== 'BORRAR') return toast('Borrado cancelado');
+  try { await api('adminBorrar', { pin: S.pin, confirmar: t }); toast('Datos borrados'); await refrescarAdmin(); }
+  catch (err) { toast(err.message); }
+}
+function vistaBanco() {
+  const a = S.adm;
+  const filas = [1, 2, 3, 4, 5, 6, 7].map(k => {
+    const lv = a.banco.filter(q => q.nivel === k);
+    const ex = lv.filter(q => q.tipo === 'externa').length;
+    const est = a.listos[k - 1] ? 'Listo para activar' : (lv.length === 0 ? 'Sin preguntas' : 'Incompleto o con errores');
+    return `<tr><td>${k}</td><td>${lv.length}</td><td>${ex}</td><td>${est}</td></tr>`;
   }).join('');
   return `<div class="card"><h3>Estado por nivel</h3><table><tr><th>Nivel</th><th>Preguntas</th><th>Externas</th><th>Estado</th></tr>${filas}</table></div>
   <div class="card"><h3>Banco de preguntas (JSON)</h3>
   <p class="nota">Cada pregunta: nivel (1 a 7), dificultad (1 a 7), tipo ("biblica" o "externa"), enunciado, opciones (4), correcta (0 a 3), referencia (si es bíblica) y fuente_url (https, si es externa).</p>
-  <textarea id="b-json" class="json">${h(JSON.stringify(db.questions,null,2))}</textarea>
+  <textarea id="b-json" class="json">${h(JSON.stringify(a.banco, null, 2))}</textarea>
   <div class="fila"><button class="sec" onclick="validarBanco()">Validar</button><button onclick="guardarBanco()">Guardar banco</button></div>
-  <div id="b-msg"></div></div>`;
+  <div id="b-msg">${mensajeErrores(a.errores)}</div></div>`;
 }
-function leerBanco(){try{return JSON.parse($('#b-json').value);}catch(e){return {error:e.message};}}
-function mostrarErrores(errs){
-  $('#b-msg').innerHTML=errs.length?'<p><b>Errores:</b></p><ul>'+errs.map(e=>'<li>'+h(e)+'</li>').join('')+'</ul>':'<p><b>Banco válido.</b></p>';
+function leerBanco() {
+  try { return JSON.parse($('#b-json').value); }
+  catch (e) { toast('JSON no válido: ' + e.message); return null; }
 }
-function validarBanco(){const arr=leerBanco();if(arr.error)return $('#b-msg').innerHTML='<p>JSON no válido: '+h(arr.error)+'</p>';mostrarErrores(validar(arr));}
-function guardarBanco(){
-  const arr=leerBanco();if(arr.error)return toast('JSON no válido');
-  const errs=validar(arr);db.questions=arr;save();
-  toast(errs.length?'Banco guardado con errores: esos niveles no se activan':'Banco guardado');
-  render();
-  mostrarErrores(errs);
+async function validarBanco() {
+  const arr = leerBanco(); if (!arr) return;
+  try { const j = await api('adminValidarBanco', { pin: S.pin, preguntas: arr }); $('#b-msg').innerHTML = mensajeErrores(j.errores); }
+  catch (err) { toast(err.message); }
 }
-function vistaPart(){
-  const t=now();const act=levelAt(t);const total=Object.keys(db.players).length;
-  const filas=[1,2,3,4,5,6,7].map(k=>{
-    const jug=Object.values(db.attempts).filter(a=>a.nivel===k);
-    const env=jug.filter(a=>a.estado==='enviado').length;
-    const estado=act<k?'Próximo':(act===k?'Abierto':'Cerrado');
-    const noPart=act>=k?total-jug.length:'—';
-    return `<tr><td>${k}</td><td>${estado}</td><td>${jug.length}</td><td>${env}</td><td>${jug.length-env}</td><td>${noPart}</td></tr>`;
-  }).join('');
-  return `<div class="card"><h3>Participación por nivel</h3><p class="nota">Participantes registrados: ${total}</p><table><tr><th>Nivel</th><th>Estado</th><th>Jugaron</th><th>Enviaron</th><th>Abandonaron</th><th>No participaron</th></tr>${filas}</table></div>`;
+async function guardarBanco() {
+  const arr = leerBanco(); if (!arr) return;
+  try {
+    const j = await api('adminBanco', { pin: S.pin, preguntas: arr });
+    toast(j.errores.length ? 'Banco guardado con errores: esos niveles no se activan' : 'Banco guardado');
+    await refrescarAdmin();
+  } catch (err) { toast(err.message); }
 }
-function vistaVivo(){
-  const mins=[...new Set(Object.values(db.players).map(p=>p.ministerio))].sort();
-  const opts=['Todos',...mins].map(m=>`<option ${S.filtro===m?'selected':''}>${h(m)}</option>`).join('');
-  let rows=tabla();if(S.filtro!=='Todos')rows=rows.filter(f=>f.ministerio===S.filtro);
-  const body=rows.map((f,i)=>`<tr><td>${i+1}</td><td>${h(f.nombre)}<br><span class="mut">${h(f.telefono)}</span></td><td>${h(f.ministerio)}</td><td>${f.puntos}</td><td>${fmtLargo(f.ms)}</td><td>${f.enviados}</td><td>${f.abandonados}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">Sin participantes.</td></tr>';
+function vistaPart() {
+  const filas = S.adm.participacion.map(p =>
+    `<tr><td>${p.nivel}</td><td>${p.estado}</td><td>${p.jugaron}</td><td>${p.enviaron}</td><td>${p.abandonaron}</td><td>${p.enCurso}</td><td>${p.noParticiparon === null ? '—' : p.noParticiparon}</td></tr>`).join('');
+  return `<div class="card"><h3>Participación por nivel</h3><p class="nota">Participantes registrados: ${S.adm.jugadores}</p><table><tr><th>Nivel</th><th>Estado</th><th>Jugaron</th><th>Enviaron</th><th>Abandonaron</th><th>En curso</th><th>No participaron</th></tr>${filas}</table></div>`;
+}
+function vistaVivo() {
+  const mins = [...new Set(S.adm.vivo.map(p => p.ministerio))].sort();
+  const opts = ['Todos', ...mins].map(m => `<option ${S.filtro === m ? 'selected' : ''}>${h(m)}</option>`).join('');
+  let rows = S.adm.vivo;
+  if (S.filtro !== 'Todos') rows = rows.filter(f => f.ministerio === S.filtro);
+  const body = rows.map((f, i) => `<tr><td>${i + 1}</td><td>${h(f.nombre)}<br><span class="mut">${h(f.telefono)}</span></td><td>${h(f.ministerio)}</td><td>${f.puntos}</td><td>${fmtLargo(f.ms)}</td><td>${f.enviados}</td><td>${f.abandonados}</td></tr>`).join('')
+    || '<tr><td colspan="7" class="mut">Sin participantes.</td></tr>';
   return `<div class="card"><h3>Tablero en vivo (acumulado)</h3>
   <label>Filtrar por ministerio<select onchange="S.filtro=this.value;render()">${opts}</select></label>
   <table><tr><th>#</th><th>Nombre</th><th>Ministerio</th><th>Puntos</th><th>Tiempo</th><th>Enviados</th><th>Abandonados</th></tr>${body}</table>
@@ -387,35 +395,39 @@ function vistaVivo(){
   <label>CSV<textarea id="csv" readonly rows="5">${h(csvFilas(rows))}</textarea></label>
   <button class="sec" onclick="copiarCSV()">Copiar CSV</button></div>`;
 }
-function verCorte(x){S.corteVer=x;render();}
-function vistaCortes(){
-  const ks=Object.keys(db.cortes).map(Number).sort((a,b)=>a-b);
-  if(!ks.length)return `<div class="card"><p>Aún no hay cortes. El primero se genera automáticamente el ${h(fmtFecha(levelStart(2)))}, cuando se active el nivel 2.</p></div>`;
-  const k=S.corteVer&&db.cortes[S.corteVer]?S.corteVer:ks[ks.length-1];
-  const c=db.cortes[k];
-  const botones=ks.map(x=>`<button class="${x===k?'':'sec'} mini" onclick="verCorte(${x})">Corte ${x}</button>`).join('');
-  const body=c.filas.map((f,i)=>`<tr><td>${i+1}</td><td>${h(f.nombre)}</td><td>${h(f.ministerio)}</td><td>${f.puntos}</td><td>${fmtLargo(f.ms)}</td><td>${f.enviados}</td><td>${f.abandonados}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">Sin participantes en este corte.</td></tr>';
+function verCorte(x) { S.corteVer = x; render(); }
+function vistaCortes() {
+  const cs = S.adm.cortes;
+  if (!cs.length) return `<div class="card"><p>Aún no hay semanas cerradas. La Semana 1 cierra el ${h(fmtFecha(S.adm.inicio + SEMANA))}.</p></div>`;
+  const ks = cs.map(c => c.nivel);
+  const k = S.corteVer && ks.includes(S.corteVer) ? S.corteVer : ks[ks.length - 1];
+  const c = cs.find(x => x.nivel === k);
+  const botones = ks.map(x => `<button class="${x === k ? '' : 'sec'} mini" onclick="verCorte(${x})">Semana ${x}</button>`).join('');
+  const body = c.filas.map((f, i) => `<tr><td>${i + 1}</td><td>${h(f.nombre)}</td><td>${h(f.ministerio)}</td><td>${f.puntos}</td><td>${fmtLargo(f.ms)}</td><td>${f.enviados}</td><td>${f.abandonados}</td></tr>`).join('')
+    || '<tr><td colspan="7" class="mut">Sin participantes en esta semana.</td></tr>';
   return `<div class="card"><h3>Cortes semanales</h3><div>${botones}</div>
-  <h4>Corte del nivel ${k} · fecha y hora exactas: ${h(fmtFecha(c.fecha))}</h4>
+  <h4>Semana ${k} (nivel ${k}) · cierre: ${h(fmtFecha(c.fecha))}</h4>
   <table><tr><th>#</th><th>Nombre</th><th>Ministerio</th><th>Puntos</th><th>Tiempo</th><th>Enviados</th><th>Abandonados</th></tr>${body}</table>
-  <p class="nota">Cada corte es una instantánea inmutable. Se conserva aunque después se corrijan datos.</p>
+  <p class="nota">Cada semana se congela al cerrar y no cambia aunque después se corrijan datos.</p>
   <label>CSV<textarea id="csv" readonly rows="5">${h(csvFilas(c.filas))}</textarea></label>
   <button class="sec" onclick="copiarCSV()">Copiar CSV</button></div>`;
 }
-function vistaFinal(){
-  const cerrado=levelAt(now())>=8;
-  const rows=tabla();const top=rows.slice(0,3);const medallas=['🥇','🥈','🥉'];
-  const podio=top.map((f,i)=>`<div>${medallas[i]}<br><b>${h(f.nombre)}</b><br>${h(f.ministerio)}<br>${f.puntos} pts · ${fmtLargo(f.ms)}</div>`).join('')||'<p class="mut">Sin participantes aún.</p>';
-  const body=rows.map((f,i)=>`<tr><td>${i+1}</td><td>${h(f.nombre)}</td><td>${h(f.ministerio)}</td><td>${f.puntos}</td><td>${fmtLargo(f.ms)}</td></tr>`).join('');
-  const series=Object.keys(db.cortes).map(Number).sort((a,b)=>a-b).map(k=>{
-    const c=db.cortes[k];const t3=c.filas.slice(0,3).map(f=>h(f.nombre)+' ('+f.puntos+' pts)').join(' · ')||'—';
-    return `<h4>Corte ${k} · ${h(fmtFecha(c.fecha))}</h4><p class="nota">Top 3: ${t3}</p>`;
-  }).join('')||'<p class="mut">Sin cortes semanales todavía.</p>';
-  const estado=cerrado?'Cierre del nivel 7 confirmado.':`Provisional: el nivel 7 cierra el ${h(fmtFecha(levelStart(8)))}.`;
+function vistaFinal() {
+  const a = S.adm;
+  const cerrado = a.ahora >= a.inicio + 7 * SEMANA;
+  const rows = a.vivo;
+  const medallas = ['🥇', '🥈', '🥉'];
+  const podio = rows.slice(0, 3).map((f, i) => `<div>${medallas[i]}<br><b>${h(f.nombre)}</b><br>${h(f.ministerio)}<br>${f.puntos} pts · ${fmtLargo(f.ms)}</div>`).join('') || '<p class="mut">Sin participantes aún.</p>';
+  const body = rows.map((f, i) => `<tr><td>${i + 1}</td><td>${h(f.nombre)}</td><td>${h(f.ministerio)}</td><td>${f.puntos}</td><td>${fmtLargo(f.ms)}</td></tr>`).join('');
+  const series = a.cortes.map(c => {
+    const t3 = c.filas.slice(0, 3).map(f => h(f.nombre) + ' (' + f.puntos + ' pts)').join(' · ') || '—';
+    return `<h4>Semana ${c.nivel} · cierre ${h(fmtFecha(c.fecha))}</h4><p class="nota">Top 3: ${t3}</p>`;
+  }).join('') || '<p class="mut">Sin semanas cerradas todavía.</p>';
+  const estado = cerrado ? 'Cierre del nivel 7 confirmado.' : `Provisional: el nivel 7 cierra el ${h(fmtFecha(a.inicio + 7 * SEMANA))}.`;
   return `<div class="card"><h3>Tablero final</h3><p class="nota">${estado}</p>
   <div class="podio">${podio}</div>
   <table><tr><th>#</th><th>Nombre</th><th>Ministerio</th><th>Puntos</th><th>Tiempo total</th></tr>${body}</table>
-  <h3>Serie de cortes semanales</h3>${series}
+  <h3>Serie de semanas cerradas</h3>${series}
   <label>CSV del tablero final<textarea id="csv" readonly rows="5">${h(csvFilas(rows))}</textarea></label>
   <button class="sec" onclick="copiarCSV()">Copiar CSV</button></div>`;
 }
