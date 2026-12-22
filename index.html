@@ -60,6 +60,8 @@ th,td{padding:8px;border-bottom:1px solid #c8d3e3;text-align:left;vertical-align
 // Dirección de la aplicación web de Apps Script (termina en /exec). Ver SETUP.md.
 const API_URL = window.PEREGRINO_API || 'https://script.google.com/macros/s/AKfycbwAax8DHb2GWOkBkJWKrlnBjl5cyf12YkMxtBr0_-Z-hy1qBqmpwzIa9gOxKVpDh0wBVQ/exec';
 const SEMANA = 7 * 24 * 3600 * 1000;
+// Mismos puntos que el servidor: preguntas 1 a 3 = 10 pts, 4 a 6 = 20 pts, 7 = 30 pts
+const PUNTOS = d => (d <= 3 ? 10 : (d <= 6 ? 20 : 30));
 
 let S = {
   tab: 'jugar', token: localStorage.getItem('sesion') || null, est: null, reloj: 0, errorRed: null,
@@ -239,7 +241,7 @@ function vistaJuego() {
   return `<div class="card">
   <div class="fila-sb"><span>Nivel ${g.k} · Pregunta ${g.idx + 1} de 7</span><span>Tiempo activo <b id="cron">${fmt(now() - g.inicio)}</b></span></div>
   <div class="barra"><i style="width:${(g.idx + 1) / 7 * 100}%"></i></div>
-  <p class="pts">Vale ${q.dificultad * 10} pts · dificultad ${q.dificultad} de 7</p>
+  <p class="pts">Vale ${PUNTOS(q.dificultad)} pts · pregunta ${q.dificultad} de 7</p>
   <h2 class="enun">${h(q.enunciado)}</h2>
   <div class="opc">${q.opciones.map((o, i) => `<button class="${g.resp[g.idx] === i ? 'sel' : ''}" onclick="elegir(${i})">${String.fromCharCode(65 + i)}. ${h(o)}</button>`).join('')}</div>
   <div class="fila" style="margin-top:14px"><button class="sec" onclick="mover(-1)" ${g.idx === 0 ? 'disabled' : ''}>Anterior</button><button onclick="mover(1)" ${g.idx === 6 ? 'disabled' : ''}>Siguiente</button></div>
