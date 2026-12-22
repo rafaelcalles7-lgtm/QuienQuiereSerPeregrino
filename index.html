@@ -137,6 +137,9 @@ function leerBorrador() {
   try { return JSON.parse(sessionStorage.getItem('borradorRegistro') || 'null') || {}; } catch (e) { return {}; }
 }
 function borrarBorrador() { try { sessionStorage.removeItem('borradorRegistro'); } catch (e) { /* sin almacenamiento */ } }
+// Último nombre y teléfono con que entró la persona: sirven para llenar "Ingresar" si la sesión vence
+function guardarUltimo(nombre, tel) { try { sessionStorage.setItem('ultimoJugador', JSON.stringify({ nombre: nombre, tel: tel })); } catch (e) { /* sin almacenamiento */ } }
+function leerUltimo() { try { return JSON.parse(sessionStorage.getItem('ultimoJugador') || 'null') || {}; } catch (e) { return {}; } }
 
 async function init() {
   $('#app').addEventListener('input', e => { if (e.target.closest && e.target.closest('#f-reg')) guardarBorrador(); });
@@ -160,7 +163,7 @@ function render() {
   let v;
   if (S.ultimo) v = vistaResultado();
   else if (S.game) v = S.game.revision ? vistaRevision() : vistaJuego();
-  else if (S.tab === 'jugar') { S.vista = !S.est ? 'sin' : 'acceso'; v = !S.est ? vistaSinConexion() : (S.est.yo ? vistaInicio() : vistaAcceso()); }
+  else if (S.tab === 'jugar') { S.vista = !S.est ? 'sin' : (S.est.yo ? 'inicio' : 'acceso'); v = !S.est ? vistaSinConexion() : (S.est.yo ? vistaInicio() : vistaAcceso()); }
   else v = S.admin ? vistaAdmin() : vistaAdminLogin();
   $('#app').innerHTML = v;
 }
@@ -173,6 +176,7 @@ function vistaSinConexion() {
 /* ---------- Acceso ---------- */
 function vistaAcceso() {
   const b = leerBorrador();
+  const u = leerUltimo();
   const ops = [...S.est.ministerios, 'Otro'].map(m => `<option${m === b.min ? ' selected' : ''}>${h(m)}</option>`).join('');
   return `<div class="card">
   <div class="tabs"><button id="t-reg" class="activo" onclick="tabAcc('reg')">Registrarme</button><button id="t-log" onclick="tabAcc('log')">Ingresar</button></div>
@@ -185,8 +189,8 @@ function vistaAcceso() {
     <button type="submit">Registrarme y comenzar</button>
   </form>
   <form id="f-log" hidden onsubmit="ingresar(event)">
-    <label>Teléfono celular<input name="tel" required inputmode="tel"></label>
-    <label>Nombre completo<input name="nombre" required></label>
+    <label>Teléfono celular<input name="tel" required inputmode="tel" value="${h(u.tel || '')}"></label>
+    <label>Nombre completo<input name="nombre" required value="${h(u.nombre || '')}"></label>
     <button type="submit">Ingresar</button>
   </form></div>`;
 }
@@ -205,6 +209,7 @@ async function registrar(e) {
   try {
     const j = await api('registrar', { nombre: f.nombre.value, telefono: f.tel.value, ministerio: f.min.value, otro: f.otro.value, consentimiento: f.consent.checked });
     borrarBorrador();
+    guardarUltimo(f.nombre.value, f.tel.value);
     await iniciarSesion(j.token);
   } catch (err) { toast(err.message); boton.disabled = false; }
 }
@@ -214,6 +219,7 @@ async function ingresar(e) {
   boton.disabled = true;
   try {
     const j = await api('ingresar', { telefono: f.tel.value, nombre: f.nombre.value });
+    guardarUltimo(f.nombre.value, f.tel.value);
     await iniciarSesion(j.token);
   } catch (err) { toast(err.message); boton.disabled = false; }
 }
@@ -259,7 +265,15 @@ async function iniciar(k) {
     clearInterval(S.timer);
     S.timer = setInterval(() => { const c = $('#cron'); if (c && S.game) c.textContent = fmt(now() - S.game.inicio); }, 1000);
     render();
-  } catch (err) { toast(err.message); await cargarEstado(); render(); }
+  } catch (err) {
+    toast(err.message);
+    // Si el servidor no reconoce la sesión, se cierra aquí y se muestra el ingreso de nuevo
+    if (/sesión venció/i.test(err.message)) {
+      S.token = null; localStorage.removeItem('sesion');
+      S.est = { ...S.est, yo: null };
+    }
+    await cargarEstado(); render();
+  }
 }
 function fin() { clearInterval(S.timer); S.timer = null; S.game = null; }
 function vistaJuego() {
